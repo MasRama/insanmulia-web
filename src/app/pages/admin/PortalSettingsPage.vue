@@ -6,6 +6,7 @@ import {
   contentRefusalText,
   emptySettings,
   fieldError,
+  heroFallback,
   PORTAL_INFO,
   RichTextEditor,
   type Portal,
@@ -17,11 +18,14 @@ import { ImButton, ImCard, ImDialog, ImField, ImNotice, ImPage, ImSpinner, dateT
 import { mergeStale } from '../../account';
 import { contentClient } from '../../cms';
 import { PORTAL_LABEL, portalRoute } from '../../content-admin';
+import HomeSectionsEditor from './HomeSectionsEditor.vue';
+import ProfileVideoCard from './ProfileVideoCard.vue';
 
 /**
- * A portal's own text: the home page hero and numbers, vision, mission,
- * aims and motto, profile, the head's welcome, contact details and the
- * school's PPDB brochure.
+ * A portal's own text: the home page hero and numbers, its profile video,
+ * the words and visibility of each home page section, vision, mission, aims
+ * and motto, profile, the head's welcome, contact details and the school's
+ * PPDB brochure.
  */
 const props = defineProps<{ portal: Portal }>();
 
@@ -137,8 +141,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
       <ImCard title="Beranda" description="Bagian paling atas halaman depan.">
         <div class="ps-grid">
           <div class="ps-stack">
-            <ImField v-model="draft.heroTitle" label="Judul besar" :placeholder="school ? 'Cerdas, kreatif, dan mandiri *sejak usia dini.*' : 'Tumbuh cerdas dan mandiri *bersama Al-Qur\'an.*'" :error="error('heroTitle')" hint="Apit kata dengan bintang, misalnya *bertaqwa*, agar tampil berwarna." :maxlength="140" />
-            <ImField v-model="draft.heroIntro" label="Paragraf pembuka" multiline :rows="4" :error="error('heroIntro')" :maxlength="400" />
+            <ImField v-model="draft.heroTitle" label="Judul besar" :placeholder="heroFallback(portal).title" :error="error('heroTitle')" hint="Apit kata dengan bintang, misalnya *bertaqwa*, agar tampil berwarna." :maxlength="140" />
+            <ImField v-model="draft.heroIntro" label="Paragraf pembuka" multiline :rows="4" :placeholder="heroFallback(portal).intro" :error="error('heroIntro')" :maxlength="400" />
             <ImField v-model="draft.tagline" label="Slogan singkat" hint="Tampil di kartu jenjang dan kaki halaman." :error="error('tagline')" :maxlength="160" />
             <ImField v-model="draft.accreditation" label="Akreditasi" placeholder="A" :error="error('accreditation')" :maxlength="10" />
           </div>
@@ -153,6 +157,12 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           </div>
           <ImButton v-if="draft.stats.length < 4" variant="outline" size="sm" @click="addStat"><Plus :size="16" />Tambah angka</ImButton>
         </fieldset>
+      </ImCard>
+
+      <ProfileVideoCard v-model="draft.video" :errors="errors" />
+
+      <ImCard title="Bagian halaman depan" description="Urut seperti di situs. Buka sebuah bagian untuk mengubah teksnya; teks yang dikosongkan memakai kalimat bawaan yang tertulis di kotaknya.">
+        <HomeSectionsEditor v-model="draft.home" :portal="portal" :errors="errors" />
       </ImCard>
 
       <ImCard title="Visi, misi, tujuan, dan moto">

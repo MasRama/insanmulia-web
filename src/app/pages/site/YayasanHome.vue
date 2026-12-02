@@ -6,22 +6,27 @@ import { createPpdbFormClient } from '../../../features/ppdb/web';
 import AgendaPanel from '../../site/components/AgendaPanel.vue';
 import NewsCard from '../../site/components/NewsCard.vue';
 import PpdbBlock from '../../site/components/PpdbBlock.vue';
+import ProfileVideo from '../../site/components/ProfileVideo.vue';
 import SiteHero from '../../site/components/SiteHero.vue';
 import SitePhoto from '../../site/components/SitePhoto.vue';
-import { LOGO, portalImage, useEntries, usePortal, useTitle, videoThumb, whatsappLink } from '../../site/site';
+import { heroFallback } from '../../../features/content/web';
+import { LOGO, portalImage, useEntries, useHome, usePortal, useTitle, videoThumb, whatsappLink } from '../../site/site';
 import { siteRouteName } from '../../site-map';
 
 /**
- * The Yayasan home: the hero with the motto, the two schools, the vision and
- * mission, the ways into the site, the latest news beside the agenda, the
- * gallery, and PPDB. Where the Yayasan has not written its own vision and
- * mission yet, the schools' are shown; failing that, the text the
- * foundation announced for PPDB.
+ * The Yayasan home: the hero with the motto, the profile video, the two
+ * schools, the vision and mission, the ways into the site, the latest news
+ * beside the agenda, the gallery, and PPDB. Where the Yayasan has not written
+ * its own vision and mission yet, the schools' are shown; failing that, the
+ * text the foundation announced for PPDB. Every heading is a home page text
+ * the Yayasan can rewrite, and every section but the hero can be taken off.
  */
 const yayasan = usePortal(() => 'yayasan');
 const sd = usePortal(() => 'sd');
 const paud = usePortal(() => 'paud');
 const settings = computed(() => yayasan.value?.settings);
+const { text, shown } = useHome(() => 'yayasan', yayasan);
+const hero = heroFallback('yayasan');
 useTitle(() => 'Insan Mulia | Yayasan Pendidikan Islam Terpadu Insan Mulia');
 
 const news = useEntries(() => ({ portal: 'yayasan', type: 'berita', query: { limit: 3 } }));
@@ -90,30 +95,39 @@ const whatsapp = computed(() => (settings.value?.contact.whatsapp ? whatsappLink
 <template>
   <div class="yh">
     <SiteHero
-      :title="settings?.heroTitle || `Tumbuh cerdas, kreatif, dan mandiri *bersama Al-Qur'an.*`"
-      :intro="settings?.heroIntro || `Yayasan Pendidikan Islam Terpadu Insan Mulia menaungi PAUD dan SDIT Insan Mulia di Bululawang, Malang: belajar berbasis Al-Qur'an di lingkungan yang ramah dan hijau.`"
+      :title="settings?.heroTitle || hero.title"
+      :intro="settings?.heroIntro || hero.intro"
       :stats="stats"
       :image="portalImage(yayasan, settings?.heroImageId)"
       cover-title="Insan Mulia"
     >
       <template #actions>
-        <RouterLink :to="route('ppdb')" class="s-btn s-btn--sun">Daftar PPDB{{ season ? ` ${season}` : '' }} <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
-        <RouterLink :to="route('profil')" class="s-btn s-btn--ghost">Profil yayasan</RouterLink>
+        <RouterLink :to="route('ppdb')" class="s-btn s-btn--sun">{{ text('hero.primary') }}{{ season ? ` ${season}` : '' }} <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
+        <RouterLink :to="route('profil')" class="s-btn s-btn--ghost">{{ text('hero.secondary') }}</RouterLink>
       </template>
       <template #card>
         <div class="yh-moto">
           <span class="yh-moto-win" aria-hidden="true"><i /><i /><i /></span>
-          <span class="yh-moto-k">Moto kami</span>
+          <span class="yh-moto-k">{{ text('hero.cardLabel') }}</span>
           <span class="yh-moto-t">{{ moto }}</span>
         </div>
       </template>
     </SiteHero>
 
-    <section class="s-sec">
+    <ProfileVideo
+      v-if="settings && shown('video')"
+      :url="settings.video.url"
+      :poster="portalImage(yayasan, settings.video.posterId)"
+      :kick="text('video.kick')"
+      :title="text('video.title')"
+      :lead="text('video.lead')"
+    />
+
+    <section v-if="shown('schools')" class="s-sec">
       <div class="s-wrap">
         <div class="s-head">
-          <div><div class="s-kick">Dua jenjang, satu yayasan</div><h2 class="s-h2">Pilih sekolah putra-putri Anda.</h2></div>
-          <p class="s-lead yh-lead">Setiap sekolah punya portal sendiri: program belajar, pengembangan diri, prestasi, dan tanya jawab.</p>
+          <div><div class="s-kick">{{ text('schools.kick') }}</div><h2 class="s-h2">{{ text('schools.title') }}</h2></div>
+          <p class="s-lead yh-lead">{{ text('schools.lead') }}</p>
         </div>
         <div class="yh-portals">
           <article v-for="school in schools" :key="school.portal" class="yh-portal" :class="`yh-portal--${school.portal}`">
@@ -133,16 +147,16 @@ const whatsapp = computed(() => (settings.value?.contact.whatsapp ? whatsappLink
       </div>
     </section>
 
-    <section class="s-sec">
+    <section v-if="shown('visimisi')" class="s-sec">
       <div class="s-wrap">
         <div class="yh-vm">
           <div class="yh-vm-l">
-            <div class="s-kick yh-sun">Visi</div>
+            <div class="s-kick yh-sun">{{ text('visimisi.visiKick') }}</div>
             <p class="yh-visi">{{ visi }}</p>
-            <div class="yh-vm-go"><RouterLink :to="route('profil')" class="s-btn s-btn--sun s-btn--sm">Profil yayasan <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink></div>
+            <div class="yh-vm-go"><RouterLink :to="route('profil')" class="s-btn s-btn--sun s-btn--sm">{{ text('visimisi.button') }} <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink></div>
           </div>
           <div class="yh-vm-r">
-            <div class="s-kick">Misi</div>
+            <div class="s-kick">{{ text('visimisi.misiKick') }}</div>
             <ol class="yh-misi">
               <li v-for="(item, index) in misi" :key="item"><span class="yh-misi-n" :class="`yh-misi-n--${index % 4}`">{{ index + 1 }}</span><span>{{ item }}</span></li>
             </ol>
@@ -151,42 +165,42 @@ const whatsapp = computed(() => (settings.value?.contact.whatsapp ? whatsappLink
       </div>
     </section>
 
-    <section class="s-sec">
+    <section v-if="shown('about')" class="s-sec">
       <div class="s-wrap">
         <div class="s-head">
-          <div><div class="s-kick">Kenali Insan Mulia</div><h2 class="s-h2">Belajar, bermain, dan tumbuh di satu lingkungan.</h2></div>
-          <RouterLink :to="route('profil')" class="s-more">Profil lengkap yayasan <ArrowRight :size="16" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
+          <div><div class="s-kick">{{ text('about.kick') }}</div><h2 class="s-h2">{{ text('about.title') }}</h2></div>
+          <RouterLink :to="route('profil')" class="s-more">{{ text('about.more') }} <ArrowRight :size="16" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
         </div>
         <div class="yh-bento">
           <RouterLink :to="route('fasilitas')" class="s-tile yh-big-tile" :class="facilities.page.value?.items[0]?.image ? 's-tile--photo' : 's-tile--plum'">
-            <div v-if="facilities.page.value?.items[0]?.image" class="s-tile-bg"><SitePhoto :image="facilities.page.value.items[0].image" title="Fasilitas" sizes="(max-width: 640px) 100vw, 40vw" /></div>
+            <div v-if="facilities.page.value?.items[0]?.image" class="s-tile-bg"><SitePhoto :image="facilities.page.value.items[0].image" :title="text('about.fasilitasTitle')" sizes="(max-width: 640px) 100vw, 40vw" /></div>
             <span class="s-tile-arrow" aria-hidden="true"><ArrowUpRight :size="20" /></span>
-            <div><h3>Fasilitas</h3><p>Ruang kelas, area bermain luar, dan alat permainan edukatif.</p></div>
+            <div><h3>{{ text('about.fasilitasTitle') }}</h3><p>{{ text('about.fasilitasText') }}</p></div>
           </RouterLink>
           <RouterLink :to="route('agenda')" class="s-tile s-tile--acc">
             <span class="s-tile-icon" aria-hidden="true"><CalendarDays :size="24" /></span>
-            <div><h3>Agenda</h3><p>Kegiatan, libur, dan jadwal PPDB.</p></div>
+            <div><h3>{{ text('about.agendaTitle') }}</h3><p>{{ text('about.agendaText') }}</p></div>
           </RouterLink>
           <RouterLink :to="route('guru')" class="s-tile s-tile--sun">
             <span class="s-tile-icon" aria-hidden="true"><UsersRound :size="24" /></span>
-            <div><h3>Guru &amp; staf</h3><p>Pendidik dan tenaga kependidikan.</p></div>
+            <div><h3>{{ text('about.guruTitle') }}</h3><p>{{ text('about.guruText') }}</p></div>
           </RouterLink>
           <RouterLink :to="route('prestasi')" class="s-tile s-tile--ink">
             <span class="s-tile-icon" aria-hidden="true"><Trophy :size="24" /></span>
-            <div><h3>Prestasi</h3><p>Capaian siswa SD dan PAUD.</p></div>
+            <div><h3>{{ text('about.prestasiTitle') }}</h3><p>{{ text('about.prestasiText') }}</p></div>
           </RouterLink>
           <RouterLink :to="route('dokumen')" class="s-tile s-tile--white">
             <span class="s-tile-icon" aria-hidden="true"><FileDown :size="24" /></span>
-            <div><h3>Download dokumen</h3><p>Brosur, formulir, dan berkas resmi.</p></div>
+            <div><h3>{{ text('about.dokumenTitle') }}</h3><p>{{ text('about.dokumenText') }}</p></div>
           </RouterLink>
         </div>
       </div>
     </section>
 
-    <section class="s-sec">
+    <section v-if="shown('news')" class="s-sec">
       <div class="s-wrap">
         <div class="s-head">
-          <div><div class="s-kick">Berita &amp; artikel</div><h2 class="s-h2">Kabar terbaru.</h2></div>
+          <div><div class="s-kick">{{ text('news.kick') }}</div><h2 class="s-h2">{{ text('news.title') }}</h2></div>
           <RouterLink :to="route('berita')" class="s-more">Semua berita <ArrowRight :size="16" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
         </div>
         <div class="yh-news" :style="{ '--news': news.page.value?.items.length || 3 }">
@@ -200,10 +214,10 @@ const whatsapp = computed(() => (settings.value?.contact.whatsapp ? whatsappLink
       </div>
     </section>
 
-    <section v-if="gallery.page.value?.items.length" class="s-sec">
+    <section v-if="shown('gallery') && gallery.page.value?.items.length" class="s-sec">
       <div class="s-wrap">
         <div class="s-head">
-          <div><div class="s-kick">Galeri</div><h2 class="s-h2">Suasana Insan Mulia.</h2></div>
+          <div><div class="s-kick">{{ text('gallery.kick') }}</div><h2 class="s-h2">{{ text('gallery.title') }}</h2></div>
           <RouterLink :to="route('galeri')" class="s-more">Buka galeri <ArrowRight :size="16" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
         </div>
         <div class="yh-gal">
@@ -216,7 +230,7 @@ const whatsapp = computed(() => (settings.value?.contact.whatsapp ? whatsappLink
       </div>
     </section>
 
-    <PpdbBlock portal="yayasan" :whatsapp="whatsapp" />
+    <PpdbBlock v-if="shown('ppdb')" portal="yayasan" :kick="text('ppdb.kick')" :title="text('ppdb.title')" :text="text('ppdb.text')" :whatsapp="whatsapp" />
   </div>
 </template>
 

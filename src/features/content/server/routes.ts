@@ -75,7 +75,7 @@ function portalRoutes(host: ContentServerHost, guard: Guard<{ id: string }>, por
     .put('/settings', allowed, jsonInput(portalSettingsUpdateSchema), (context) => {
       const actor = guard.actor(context);
       const input = context.req.valid('json');
-      const checked = settingsValues(input.settings, host);
+      const checked = settingsValues(portal, input.settings, host);
       if (!checked.ok) return invalid(context, checked.errors);
       const result = saveSettings(portal, checked.values, input.revision, actor.id);
       const record = presentSettings(portal, result.stored, host);

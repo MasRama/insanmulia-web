@@ -191,6 +191,53 @@ describe('the public site', () => {
     expect(container.querySelector('[data-testid="not-found-page"]')).not.toBeNull();
   });
 
+  it('plays the profile video on a home page once the visitor asks, and shows nothing while no link is set', async () => {
+    await visit('/sd');
+    expect(container.querySelector('.pv')).toBeNull();
+
+    await saveSettings('yayasan', (settings) => {
+      settings.video.url = 'https://www.youtube.com/watch?v=abcdefghijk';
+      settings.home.text['video.title'] = 'Sehari di Insan Mulia.';
+    });
+    forgetPortals();
+    await visit('/');
+    expect(container.querySelector('.pv h2')?.textContent).toBe('Sehari di Insan Mulia.');
+    expect(container.querySelector('.pv .s-kick')?.textContent).toBe('Video profil');
+    // YouTube is not contacted for the player until play is pressed.
+    expect(container.querySelector('.pv iframe')).toBeNull();
+    expect(container.querySelector<HTMLImageElement>('.pv-poster img')?.src).toBe('https://i.ytimg.com/vi/abcdefghijk/maxresdefault.jpg');
+    container.querySelector<HTMLButtonElement>('.pv-poster')!.click();
+    await settle();
+    expect(container.querySelector<HTMLIFrameElement>('.pv iframe')?.src).toBe('https://www.youtube-nocookie.com/embed/abcdefghijk?autoplay=1&rel=0');
+  });
+
+  it('shows the words the school wrote for a home page section, and leaves out a section it took off', async () => {
+    await publish('paud', 'faq', { title: 'Berapa usia masuk KB?', body: '<p>Mulai usia 2 tahun.</p>' });
+    await saveSettings('paud', (settings) => {
+      settings.home.hidden = ['faq'];
+      settings.home.text = { 'news.title': 'Cerita dari PAUD.', 'hero.primary': 'Gabung sekarang', 'ppdb.title': 'Ayo bermain dan belajar di sini.' };
+    });
+    await saveSettings('yayasan', (settings) => {
+      settings.home.hidden = ['schools', 'ppdb'];
+      settings.home.text = { 'hero.cardLabel': 'Pegangan kami', 'about.guruTitle': 'Para pendidik' };
+    });
+
+    await visit('/paud');
+    expect(text()).toContain('Cerita dari PAUD.');
+    expect(text()).not.toContain('Berita & agenda terbaru.');
+    expect(container.querySelector('.hero-cta a')?.textContent?.trim()).toBe('Gabung sekarang');
+    expect(container.querySelector('.s-ppdb h2')?.textContent).toBe('Ayo bermain dan belajar di sini.');
+    expect(text()).not.toContain('Berapa usia masuk KB?');
+
+    await visit('/');
+    expect(container.querySelector('.yh-portals')).toBeNull();
+    expect(container.querySelector('.s-ppdb')).toBeNull();
+    expect(container.querySelector('.yh-moto-k')?.textContent).toBe('Pegangan kami');
+    expect(text()).toContain('Para pendidik');
+    // A text the school left alone keeps its wording.
+    expect(text()).toContain('Kabar terbaru.');
+  });
+
   it('answers an unpublished article address with the 404 page', async () => {
     await publish('sd', 'berita', { title: 'Masih draf', status: 'draft' });
 
