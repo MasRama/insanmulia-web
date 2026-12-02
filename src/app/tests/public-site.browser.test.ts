@@ -112,6 +112,7 @@ beforeEach(async () => {
   seed();
   getDatabase().prepare('DELETE FROM content_entries').run();
   getDatabase().prepare('DELETE FROM portal_settings').run();
+  getDatabase().prepare('DELETE FROM ppdb_settings').run();
   container = document.createElement('div');
   document.body.append(container);
   application = undefined;
@@ -236,6 +237,53 @@ describe('the public site', () => {
     expect(text()).toContain('Para pendidik');
     // A text the school left alone keeps its wording.
     expect(text()).toContain('Kabar terbaru.');
+  });
+
+  it('heads the other pages, the PPDB announcement and the form with the words the school wrote', async () => {
+    await saveSettings('sd', (settings) => {
+      settings.pages.text = {
+        'galeri.title': 'Dokumentasi kegiatan',
+        'galeri.intro': 'Foto dari kelas dan lapangan.',
+        'kontak.title': 'Mampir ke sekolah.',
+        'ppdb.title': 'Ayo sekolah di SDIT.',
+        'ppdb.askTitle': 'Tanya panitia dulu?',
+        'ppdb.feesTitle': 'Biaya tahun ini.',
+        'ppdb.offlineTitle': 'Ke sekolah',
+        'daftar.title': 'Isi formulirnya di sini.',
+      };
+    });
+    await savePpdb((settings) => {
+      settings.levels.sd.contacts = [{ name: 'Panitia SD', phone: '6281100000001' }];
+      settings.levels.sd.waves = [{ name: 'Gelombang 1', start: '2099-01-20', end: '2099-02-20', fees: [{ label: 'Pendaftaran', amount: 150_000 }] }];
+      settings.levels.sd.offline = ['Datang ke kantor sekolah.'];
+    });
+
+    await visit('/sd/galeri');
+    expect(container.querySelector('h1')?.textContent).toBe('Dokumentasi kegiatan');
+    expect(text()).toContain('Foto dari kelas dan lapangan.');
+    expect(document.title).toContain('Dokumentasi kegiatan');
+    // Another page the school left alone keeps its wording.
+    await visit('/sd/prestasi');
+    expect(container.querySelector('h1')?.textContent).toBe('Prestasi');
+
+    await visit('/sd/kontak');
+    expect(container.querySelector('h1')?.textContent).toBe('Mampir ke sekolah.');
+
+    await visit('/ppdb/sd');
+    expect(container.querySelector('h1')?.textContent).toBe('Ayo sekolah di SDIT.');
+    expect(text()).toContain('Tanya panitia dulu?');
+    expect(text()).toContain('Biaya tahun ini.');
+    expect(text()).not.toContain('Biaya per gelombang.');
+    expect(text()).toContain('Ke sekolah');
+    // A heading the school left alone keeps its wording.
+    expect(text()).toContain('Cara mendaftar');
+
+    await visit('/ppdb/sd/daftar');
+    expect(container.querySelector('h1')?.textContent).toBe('Isi formulirnya di sini.');
+
+    // PAUD wrote nothing: its pages keep their own wording.
+    await visit('/ppdb/paud');
+    expect(container.querySelector('h1')?.textContent).toBe('Penerimaan peserta didik baru PAUD Insan Mulia.');
   });
 
   it('answers an unpublished article address with the 404 page', async () => {

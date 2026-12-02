@@ -2,7 +2,7 @@
 import { ArrowUpRight, Mail, MapPin, MessageCircle, Phone } from '@lucide/vue';
 import { computed } from 'vue';
 import PageHead from '../../site/components/PageHead.vue';
-import { mapEmbed, mapLink, pageTitle, phoneText, usePortal, useTitle, whatsappLink } from '../../site/site';
+import { mapEmbed, mapLink, pageTitle, phoneText, usePageText, usePortal, useTitle, whatsappLink } from '../../site/site';
 import { siteRouteName, SITE_PORTAL_NAMES, type SitePortal } from '../../site-map';
 
 /** How to reach a portal: address, phone, WhatsApp and email as cards, and the map. */
@@ -10,7 +10,8 @@ const props = defineProps<{ portal: SitePortal }>();
 const data = usePortal(() => props.portal);
 const contact = computed(() => data.value?.settings.contact);
 const names = computed(() => SITE_PORTAL_NAMES[props.portal]);
-useTitle(() => pageTitle(props.portal, 'Kontak'));
+const text = usePageText(() => props.portal, data);
+useTitle(() => pageTitle(props.portal, text('kontak.kick')));
 
 const whatsapp = computed(() => (contact.value?.whatsapp ? whatsappLink(contact.value.whatsapp, `Assalamualaikum, saya ingin bertanya tentang ${names.value.name}.`) : null));
 const mapQuery = computed(() => contact.value?.mapQuery || [contact.value?.address, contact.value?.area].filter(Boolean).join(', '));
@@ -24,7 +25,7 @@ const hasAny = computed(() => Boolean(contact.value && (contact.value.address ||
 
 <template>
   <div class="kp">
-    <PageHead kicker="Kontak" :title="`Hubungi ${names.short}.`" intro="Datang langsung, telepon, atau kirim pesan WhatsApp. Kami senang membantu." :crumbs="[{ label: 'Beranda', to: { name: siteRouteName(portal, 'home') } }]" />
+    <PageHead :kicker="text('kontak.kick')" :title="text('kontak.title')" :intro="text('kontak.intro')" :crumbs="[{ label: 'Beranda', to: { name: siteRouteName(portal, 'home') } }]" />
 
     <section class="s-body">
       <div class="s-wrap">

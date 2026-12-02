@@ -304,6 +304,42 @@ describe('portal settings', () => {
     const errors = ((await checked.json()) as { errors: Record<string, string[]> }).errors;
     expect(Object.keys(errors).sort()).toEqual(['settings.home.text.hero.primary', 'settings.video.posterId']);
   });
+
+  it('keeps the words of the other pages the portal has, and refuses one over its limit', async () => {
+    const saved = await data<{ record: PortalSettingsRecord }>(
+      await send(SD_EDITOR, 'PUT', '/sd/settings', {
+        settings: {
+          pages: {
+            text: {
+              'galeri.title': '  Dokumentasi kegiatan  ',
+              'ppdb.feesTitle': 'Biaya tahun ini.',
+              'daftar.title': 'Daftar ke SDIT.',
+              // Typed back to the fallback: not kept, so the page follows the fallback.
+              'kontak.intro': 'Datang langsung, telepon, atau kirim pesan WhatsApp. Kami senang membantu.',
+              // The school cards are the Yayasan's, and no page has a "bonus" part.
+              'profil.schoolsTitle': 'Milik Yayasan',
+              'bonus.title': 'Tidak ada',
+            },
+          },
+        },
+        revision: 0,
+      }),
+    );
+    expect(saved.record.settings.pages).toEqual({ text: { 'galeri.title': 'Dokumentasi kegiatan', 'ppdb.feesTitle': 'Biaya tahun ini.', 'daftar.title': 'Daftar ke SDIT.' } });
+
+    const site = await data<{ settings: PortalSettingsRecord['settings'] }>(await app.request('/api/site/sd'));
+    expect(site.settings.pages.text['ppdb.feesTitle']).toBe('Biaya tahun ini.');
+
+    // The Yayasan runs no PPDB page of its own: its words for one are not kept.
+    const yayasan = await data<{ record: PortalSettingsRecord }>(
+      await send(YAYASAN_EDITOR, 'PUT', '/yayasan/settings', { settings: { pages: { text: { 'ppdb.title': 'PPDB', 'profil.schoolsTitle': 'Dua sekolah.' } } }, revision: 0 }),
+    );
+    expect(yayasan.record.settings.pages.text).toEqual({ 'profil.schoolsTitle': 'Dua sekolah.' });
+
+    const long = await send(SD_EDITOR, 'PUT', '/sd/settings', { settings: { pages: { text: { 'galeri.title': 'x'.repeat(61) } } }, revision: 1 });
+    expect(long.status).toBe(422);
+    expect(Object.keys(((await long.json()) as { errors: Record<string, string[]> }).errors)).toEqual(['settings.pages.text.galeri.title']);
+  });
 });
 
 describe('public site reads', () => {

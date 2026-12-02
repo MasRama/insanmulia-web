@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import PageHead from '../../site/components/PageHead.vue';
 import SitePhoto from '../../site/components/SitePhoto.vue';
-import { LOGO, pageTitle, portalImage, usePortal, useTitle } from '../../site/site';
+import { LOGO, pageTitle, portalImage, usePageText, usePortal, useTitle } from '../../site/site';
 import { siteRouteName, SITE_PORTAL_NAMES, type SitePortal } from '../../site-map';
 
 /**
@@ -15,8 +15,8 @@ import { siteRouteName, SITE_PORTAL_NAMES, type SitePortal } from '../../site-ma
 const props = defineProps<{ portal: SitePortal }>();
 const data = usePortal(() => props.portal);
 const settings = computed(() => data.value?.settings);
-const names = computed(() => SITE_PORTAL_NAMES[props.portal]);
-useTitle(() => pageTitle(props.portal, 'Profil'));
+const text = usePageText(() => props.portal, data);
+useTitle(() => pageTitle(props.portal, text('profil.kick')));
 
 const prakataPhoto = computed(() => portalImage(data.value, settings.value?.prakata.photoId));
 const stats = computed(() => (settings.value?.stats ?? []).filter((stat) => stat.value));
@@ -26,9 +26,9 @@ const hasProfile = computed(() => Boolean(settings.value && (settings.value.prof
 <template>
   <div class="pp">
     <PageHead
-      kicker="Profil"
-      :title="names.name"
-      :intro="settings?.tagline || undefined"
+      :kicker="text('profil.kick')"
+      :title="text('profil.title')"
+      :intro="text('profil.intro') || settings?.tagline || undefined"
       :crumbs="[{ label: 'Beranda', to: { name: siteRouteName(portal, 'home') } }]"
     />
 
@@ -41,24 +41,24 @@ const hasProfile = computed(() => Boolean(settings.value && (settings.value.prof
           <article v-if="settings?.profil" class="s-card pp-story im-prose" v-html="settings.profil" />
           <aside class="pp-side">
             <div v-if="settings?.visi" class="pp-visi">
-              <div class="s-kick">Visi</div>
+              <div class="s-kick">{{ text('profil.visiKick') }}</div>
               <p>{{ settings.visi }}</p>
             </div>
             <div v-if="settings?.misi.length" class="s-card pp-misi">
-              <div class="s-kick">Misi</div>
+              <div class="s-kick">{{ text('profil.misiKick') }}</div>
               <ol>
                 <li v-for="(line, index) in settings.misi" :key="index"><b>{{ String(index + 1).padStart(2, '0') }}</b><span>{{ line }}</span></li>
               </ol>
             </div>
             <div v-if="settings?.tujuan.length" class="s-card pp-misi">
-              <div class="s-kick">Tujuan</div>
+              <div class="s-kick">{{ text('profil.tujuanKick') }}</div>
               <ol>
                 <li v-for="(line, index) in settings.tujuan" :key="index"><b>{{ String(index + 1).padStart(2, '0') }}</b><span>{{ line }}</span></li>
               </ol>
             </div>
             <div v-if="settings?.moto" class="pp-moto">
               <span class="pp-win" aria-hidden="true"><i /><i /><i /></span>
-              <div><div class="s-kick">Moto</div><p>{{ settings.moto }}</p></div>
+              <div><div class="s-kick">{{ text('profil.motoKick') }}</div><p>{{ settings.moto }}</p></div>
             </div>
             <dl v-if="stats.length" class="pp-stats">
               <div v-for="stat in stats" :key="stat.label + stat.value"><dt>{{ stat.label }}</dt><dd>{{ stat.value }}</dd></div>
@@ -76,7 +76,7 @@ const hasProfile = computed(() => Boolean(settings.value && (settings.value.prof
             <div v-else class="pp-head-empty"><UserRound :size="44" :stroke-width="1.4" aria-hidden="true" /></div>
           </div>
           <div class="pp-head-text">
-            <div class="s-kick">{{ portal === 'yayasan' ? 'Sambutan ketua yayasan' : 'Prakata kepala sekolah' }}</div>
+            <div class="s-kick">{{ text('profil.prakataKick') }}</div>
             <!-- eslint-disable-next-line vue/no-v-html -- sanitized on save by the content feature -->
             <div class="im-prose pp-prakata" v-html="settings.prakata.body" />
             <p v-if="settings.prakata.name" class="pp-sign"><b>{{ settings.prakata.name }}</b><span v-if="settings.prakata.role">{{ settings.prakata.role }}</span></p>
@@ -87,7 +87,7 @@ const hasProfile = computed(() => Boolean(settings.value && (settings.value.prof
 
     <section v-if="portal === 'yayasan'" class="s-sec">
       <div class="s-wrap">
-        <div class="s-head"><div><div class="s-kick">Di bawah yayasan</div><h2 class="s-h2">Dua sekolah, satu keluarga.</h2></div></div>
+        <div class="s-head"><div><div class="s-kick">{{ text('profil.schoolsKick') }}</div><h2 class="s-h2">{{ text('profil.schoolsTitle') }}</h2></div></div>
         <div class="pp-links">
           <RouterLink v-for="school in (['paud', 'sd'] as const)" :key="school" :to="{ name: siteRouteName(school, 'home') }" class="s-tile" :class="school === 'sd' ? 'pp-sd' : 'pp-paud'">
             <img class="pp-logo" :src="LOGO[school]" alt="" width="64" height="64" loading="lazy" />
@@ -95,11 +95,11 @@ const hasProfile = computed(() => Boolean(settings.value && (settings.value.prof
           </RouterLink>
           <RouterLink :to="{ name: siteRouteName('yayasan', 'ppdb') }" class="s-tile s-tile--sun">
             <span class="pp-num" aria-hidden="true"><ArrowRight :size="30" /></span>
-            <div><h3>PPDB</h3><p>Biaya, jadwal, dan pendaftaran online</p></div>
+            <div><h3>{{ text('profil.ppdbTitle') }}</h3><p>{{ text('profil.ppdbText') }}</p></div>
           </RouterLink>
           <RouterLink :to="{ name: siteRouteName('yayasan', 'kontak') }" class="s-tile s-tile--ink">
             <span class="pp-num" aria-hidden="true"><MapPin :size="30" /></span>
-            <div><h3>Kontak</h3><p>Alamat dan lokasi di Bululawang</p></div>
+            <div><h3>{{ text('profil.kontakTitle') }}</h3><p>{{ text('profil.kontakText') }}</p></div>
           </RouterLink>
         </div>
       </div>

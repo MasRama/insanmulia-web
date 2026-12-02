@@ -3,6 +3,7 @@ import {
   createSiteClient,
   homeShown,
   homeText,
+  pageText,
   youtubeId,
   type ContentType,
   type EntryImage,
@@ -96,6 +97,11 @@ export function useHome(portal: () => Portal, data: Ref<SitePortalData | null>) 
     text: (key: string) => homeText(portal(), data.value?.settings.home, key),
     shown: (section: string) => homeShown(data.value?.settings.home, section),
   };
+}
+
+/** A page's words as its portal wrote them, or their fallbacks: `text('kontak.title')`. */
+export function usePageText(portal: () => Portal, data: Ref<SitePortalData | null>) {
+  return (key: string) => pageText(portal(), data.value?.settings.pages, key);
 }
 
 export function portalImage(data: SitePortalData | null, id: string | null | undefined): EntryImage | null {

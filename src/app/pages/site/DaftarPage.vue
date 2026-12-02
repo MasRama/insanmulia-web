@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router';
 import { createPpdbFormClient, DOCUMENTS, phoneDisplay, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
 import PageHead from '../../site/components/PageHead.vue';
 import PpdbForm from '../../site/components/PpdbForm.vue';
-import { pageTitle, useTitle, whatsappLink } from '../../site/site';
+import { pageTitle, usePageText, usePortal, useTitle, whatsappLink } from '../../site/site';
 import { siteRouteName, SITE_PORTAL_NAMES } from '../../site-map';
 
 /**
@@ -28,6 +28,8 @@ async function refresh(): Promise<PpdbFormState | null> {
 onMounted(() => void refresh());
 
 const names = computed(() => SITE_PORTAL_NAMES[level.value]);
+// The page's headings are the school's own words, written in its portal settings.
+const text = usePageText(() => level.value, usePortal(() => level.value));
 useTitle(() => pageTitle('yayasan', `Formulir PPDB ${names.value.short}`));
 const other = computed<Level>(() => (level.value === 'paud' ? 'sd' : 'paud'));
 const documents = computed(() => DOCUMENTS[level.value]);
@@ -45,8 +47,8 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
   <div class="dp" :class="`site--${level}`">
     <PageHead
       :kicker="form?.academicYear ? `PPDB tahun ajaran ${form.academicYear}` : 'PPDB Insan Mulia'"
-      :title="`Formulir pendaftaran ${names.short}.`"
-      intro="Isi sesuai Kartu Keluarga dan akta kelahiran anak, lalu unggah berkasnya dari HP. Sekitar 15 menit."
+      :title="text('daftar.title')"
+      :intro="text('daftar.intro')"
       :crumbs="[{ label: 'Beranda', to: { name: 'home' } }, { label: 'PPDB', to: announcement }]"
     />
 
@@ -55,20 +57,20 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
         <div class="dp-grid">
           <aside class="dp-side">
             <div class="dp-card">
-              <h2>Siapkan dulu</h2>
+              <h2>{{ text('daftar.prepTitle') }}</h2>
               <ul>
                 <li>Nomor HP orang tua yang aktif di WhatsApp</li>
                 <li v-for="item in documents" :key="item.kind">{{ item.label }}<em v-if="!item.required"> (boleh menyusul)</em></li>
               </ul>
-              <p class="dp-note">Foto dengan HP sudah cukup, asal tulisannya terbaca. PDF juga bisa, paling besar 5 MB per berkas.</p>
+              <p v-if="text('daftar.prepNote')" class="dp-note">{{ text('daftar.prepNote') }}</p>
             </div>
             <div v-if="settings?.payment.number" class="dp-card dp-pay">
-              <h2>Biaya pendaftaran</h2>
+              <h2>{{ text('daftar.payTitle') }}</h2>
               <p>Transfer ke {{ settings.payment.bank }} <b class="num">{{ settings.payment.number }}</b> a.n. {{ settings.payment.holder }} sebelum mengisi, lalu unggah bukti transfernya di formulir. Rincian biaya ada di <RouterLink :to="announcement">pengumuman PPDB</RouterLink>.</p>
             </div>
             <a v-if="contact?.link" :href="contact.link" target="_blank" rel="noopener noreferrer" class="dp-ask">
               <MessageCircle :size="20" aria-hidden="true" />
-              <span><b>Butuh bantuan?</b><small>{{ contact.name }} · <span class="num">{{ contact.display }}</span></small></span>
+              <span><b>{{ text('daftar.helpTitle') }}</b><small>{{ contact.name }} · <span class="num">{{ contact.display }}</span></small></span>
             </a>
           </aside>
 

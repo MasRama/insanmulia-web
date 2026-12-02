@@ -102,10 +102,13 @@ export function describePage(pathname: string, reader: SiteReader, origin: strin
   }
 
   const home = page.key === 'home';
+  // A page's own heading and intro, when the school rewrote them in its settings (see `pages.ts`).
+  const written = settings.pages.text;
+  const label = written[`${page.key}.${page.key === 'profil' || page.key === 'kontak' ? 'kick' : 'title'}`] || page.label;
   return {
     status: 200,
-    title: home ? (portal === 'yayasan' ? 'Insan Mulia | Yayasan Pendidikan Islam Terpadu Insan Mulia' : `${names.name}${settings.tagline ? ` | ${settings.tagline}` : ''}`) : `${page.label} | ${names.name}`,
-    description: home ? portalDescription : page.description.replaceAll('{name}', names.name),
+    title: home ? (portal === 'yayasan' ? 'Insan Mulia | Yayasan Pendidikan Islam Terpadu Insan Mulia' : `${names.name}${settings.tagline ? ` | ${settings.tagline}` : ''}`) : `${label} | ${names.name}`,
+    description: home ? portalDescription : written[`${page.key}.intro`] || page.description.replaceAll('{name}', names.name),
     canonical: absolute(sitePath(portal, page.path)),
     image: portalImage,
     type: 'website',
