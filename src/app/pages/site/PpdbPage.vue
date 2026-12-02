@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router';
 import { createPpdbFormClient, currentWave, dateLong, phoneDisplay, rupiah, schoolToday, type Level, type PpdbForm, type Wave } from '../../../features/ppdb/web';
 import FaqList from '../../site/components/FaqList.vue';
 import PageHead from '../../site/components/PageHead.vue';
-import { LOGO, pageTitle, useEntries, usePortal, useTitle, whatsappLink } from '../../site/site';
+import { LOGO, pageTitle, useEntries, usePageText, usePortal, useTitle, whatsappLink } from '../../site/site';
 import { sitePath, siteRouteName, SITE_PORTAL_NAMES } from '../../site-map';
 
 /**
@@ -34,6 +34,8 @@ const names = computed(() => SITE_PORTAL_NAMES[level.value]);
 useTitle(() => pageTitle('yayasan', props.level ? `PPDB ${names.value.short}` : 'PPDB'));
 const settings = computed(() => form.value?.levels[level.value] ?? null);
 const school = usePortal(() => level.value);
+// The page's headings are the school's own words, written in its portal settings.
+const text = usePageText(() => level.value, school);
 const yayasan = usePortal(() => 'yayasan');
 const programs = useEntries(() => ({ portal: level.value, type: 'program', query: { limit: 8 } }));
 const facilities = useEntries(() => ({ portal: level.value, type: 'fasilitas', query: { limit: 8 } }));
@@ -107,9 +109,9 @@ const about = computed(() => {
 });
 const lists = computed(() =>
   [
-    { title: 'Program pembelajaran', key: 'program', items: programs.page.value?.items ?? [] },
-    { title: 'Fasilitas pembelajaran', key: 'fasilitas', items: facilities.page.value?.items ?? [] },
-    { title: 'Pengembangan diri', key: 'pengembangan', items: activities.page.value?.items ?? [] },
+    { title: text('ppdb.programTitle'), key: 'program', items: programs.page.value?.items ?? [] },
+    { title: text('ppdb.fasilitasTitle'), key: 'fasilitas', items: facilities.page.value?.items ?? [] },
+    { title: text('ppdb.pengembanganTitle'), key: 'pengembangan', items: activities.page.value?.items ?? [] },
   ].filter((list) => list.items.length),
 );
 
@@ -133,17 +135,17 @@ const formRoute = computed(() => ({ name: siteRouteName('yayasan', `daftar-${lev
 /** Passes this school's announcement on: the phone's share sheet, else WhatsApp. */
 async function share(): Promise<void> {
   const url = `${window.location.origin}${sitePath('yayasan', `ppdb/${level.value}`)}`;
-  const text = `Pendaftaran ${names.value.name}${form.value?.academicYear ? ` tahun ajaran ${form.value.academicYear}` : ''} sudah dibuka. Info biaya dan formulir online:`;
+  const message = `Pendaftaran ${names.value.name}${form.value?.academicYear ? ` tahun ajaran ${form.value.academicYear}` : ''} sudah dibuka. Info biaya dan formulir online:`;
   if (typeof navigator.share === 'function') {
     try {
-      await navigator.share({ title: `PPDB ${names.value.short}`, text, url });
+      await navigator.share({ title: `PPDB ${names.value.short}`, text: message, url });
       return;
     } catch (error) {
       // Closing the share sheet is a choice, not a reason to open WhatsApp instead.
       if (error instanceof DOMException && error.name === 'AbortError') return;
     }
   }
-  window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${message} ${url}`)}`, '_blank', 'noopener');
 }
 </script>
 
@@ -151,7 +153,7 @@ async function share(): Promise<void> {
   <div class="pd" :class="`site--${level}`">
     <PageHead
       :kicker="form?.academicYear ? `PPDB tahun ajaran ${form.academicYear}` : 'PPDB Insan Mulia'"
-      :title="`Penerimaan peserta didik baru ${names.short}.`"
+      :title="text('ppdb.title')"
       :intro="intro"
       :crumbs="[{ label: 'Beranda', to: { name: 'home' } }]"
     >
@@ -189,7 +191,7 @@ async function share(): Promise<void> {
           </div>
           <template v-else-if="settings">
             <div v-if="settings.waves.length">
-              <div class="s-head"><div><div class="s-kick">Biaya pendidikan</div><h2 class="s-h2">Biaya per gelombang.</h2></div></div>
+              <div class="s-head"><div><div class="s-kick">{{ text('ppdb.feesKick') }}</div><h2 class="s-h2">{{ text('ppdb.feesTitle') }}</h2></div></div>
               <div class="pd-waves" :class="`pd-waves--${Math.min(settings.waves.length, 3)}`">
                 <article v-for="item in settings.waves" :key="item.name" class="pd-wave" :class="{ 'pd-wave--now': isNow(item), 'pd-wave--over': isOver(item) }">
                   <header>
@@ -216,8 +218,8 @@ async function share(): Promise<void> {
 
             <div class="pd-ways" :class="{ 'pd-ways--top': settings.waves.length }">
               <article v-if="settings.online.length" class="pd-way">
-                <div class="s-kick">Cara mendaftar</div>
-                <h3>Online</h3>
+                <div class="s-kick">{{ text('ppdb.waysKick') }}</div>
+                <h3>{{ text('ppdb.onlineTitle') }}</h3>
                 <ol class="pd-steps">
                   <li v-for="(line, index) in settings.online" :key="index"><span class="pd-n">{{ index + 1 }}</span><span>{{ line }}</span></li>
                 </ol>
@@ -232,18 +234,18 @@ async function share(): Promise<void> {
                 <RouterLink v-if="settings.open" :to="formRoute" class="s-btn s-btn--acc pd-way-cta">Isi formulir online <ArrowRight :size="18" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
               </article>
               <article v-if="settings.offline.length || settings.requirements.length" class="pd-way">
-                <div class="s-kick">Cara mendaftar</div>
-                <h3>Datang langsung</h3>
+                <div class="s-kick">{{ text('ppdb.waysKick') }}</div>
+                <h3>{{ text('ppdb.offlineTitle') }}</h3>
                 <ol v-if="settings.offline.length" class="pd-steps">
                   <li v-for="(line, index) in settings.offline" :key="index"><span class="pd-n">{{ index + 1 }}</span><span>{{ line }}</span></li>
                 </ol>
                 <div v-if="settings.requirements.length" class="pd-bring">
-                  <b>Berkas yang dibawa</b>
+                  <b>{{ text('ppdb.bringTitle') }}</b>
                   <ul>
                     <li v-for="(line, index) in settings.requirements" :key="index"><Check :size="17" :stroke-width="2.6" aria-hidden="true" /><span>{{ line }}</span></li>
                   </ul>
                 </div>
-                <p v-if="settings.hours" class="pd-hours"><b>Waktu pelayanan</b>{{ settings.hours }}</p>
+                <p v-if="settings.hours" class="pd-hours"><b>{{ text('ppdb.hoursTitle') }}</b>{{ settings.hours }}</p>
               </article>
             </div>
 
@@ -258,7 +260,7 @@ async function share(): Promise<void> {
       <section v-if="about && (about.visi || lists.length)" class="s-sec">
         <div class="s-wrap">
           <div class="s-head">
-            <div><div class="s-kick">Mengenal sekolah</div><h2 class="s-h2">Kenapa {{ names.short }}?</h2></div>
+            <div><div class="s-kick">{{ text('ppdb.aboutKick') }}</div><h2 class="s-h2">{{ text('ppdb.aboutTitle') }}</h2></div>
             <RouterLink :to="{ name: siteRouteName(level, 'home') }" class="s-more">Kunjungi portal {{ level === 'paud' ? 'PAUD' : 'SDIT' }} <ArrowRight :size="16" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
           </div>
           <div class="pd-about">
@@ -287,9 +289,9 @@ async function share(): Promise<void> {
         <div class="s-wrap">
           <div class="pd-ask">
             <div class="pd-ask-text">
-              <div class="s-kick">Narahubung</div>
-              <h2>Ada yang ingin ditanyakan?</h2>
-              <p>Panitia PPDB siap membantu lewat WhatsApp.</p>
+              <div class="s-kick">{{ text('ppdb.askKick') }}</div>
+              <h2>{{ text('ppdb.askTitle') }}</h2>
+              <p v-if="text('ppdb.askText')">{{ text('ppdb.askText') }}</p>
               <div v-if="socials.length" class="pd-social">
                 <span>Ikuti kegiatan kami</span>
                 <a v-for="[label, href] in socials" :key="label" :href="href" target="_blank" rel="noopener noreferrer">{{ label }}</a>
@@ -314,7 +316,7 @@ async function share(): Promise<void> {
       <section v-if="faq.page.value?.items.length" class="s-sec">
         <div class="s-wrap">
           <div class="pd-faq">
-            <div><div class="s-kick">Tanya jawab</div><h2 class="s-h2">Pertanyaan seputar PPDB.</h2></div>
+            <div><div class="s-kick">{{ text('ppdb.faqKick') }}</div><h2 class="s-h2">{{ text('ppdb.faqTitle') }}</h2></div>
             <FaqList :items="faq.page.value.items" />
           </div>
         </div>
@@ -324,9 +326,9 @@ async function share(): Promise<void> {
         <div class="s-wrap">
           <div class="s-ppdb">
             <div>
-              <div class="s-kick">Formulir online</div>
-              <h2>Daftarkan putra-putri Anda sekarang.</h2>
-              <p>Isi formulir sesuai Kartu Keluarga dan akta kelahiran. Setelah terkirim, Anda mendapat nomor pendaftaran untuk konfirmasi ke panitia.</p>
+              <div class="s-kick">{{ text('ppdb.ctaKick') }}</div>
+              <h2>{{ text('ppdb.ctaTitle') }}</h2>
+              <p v-if="text('ppdb.ctaText')">{{ text('ppdb.ctaText') }}</p>
             </div>
             <div class="s-choice">
               <RouterLink :to="formRoute" class="s-ch">

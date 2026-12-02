@@ -8,7 +8,7 @@ import GalleryLightbox from '../../site/components/GalleryLightbox.vue';
 import NewsCard from '../../site/components/NewsCard.vue';
 import PageHead from '../../site/components/PageHead.vue';
 import SitePhoto from '../../site/components/SitePhoto.vue';
-import { agendaTile, levelLabel, longDate, pageTitle, useEntries, useTitle, videoThumb } from '../../site/site';
+import { agendaTile, levelLabel, longDate, pageTitle, useEntries, usePageText, usePortal, useTitle, videoThumb } from '../../site/site';
 import { entryPath, sitePage, siteRouteName, SITE_PORTAL_NAMES, type SitePortal } from '../../site-map';
 
 /**
@@ -24,7 +24,10 @@ const router = useRouter();
 const page = computed(() => sitePage(props.portal, props.pageKey)!);
 const type = computed(() => page.value.type as ContentType);
 const names = computed(() => SITE_PORTAL_NAMES[props.portal]);
-useTitle(() => pageTitle(props.portal, page.value.label));
+// The heading and intro are the portal's own words for this page, or their fallbacks.
+const words = usePageText(() => props.portal, usePortal(() => props.portal));
+const title = computed(() => words(`${props.pageKey}.title`));
+useTitle(() => pageTitle(props.portal, title.value));
 
 // Lists a visitor reads to the end (staff, facilities, questions, clubs) load whole; the rest page by twelve.
 const WHOLE: readonly ContentType[] = ['agenda', 'fasilitas', 'guru', 'dokumen', 'pengembangan', 'program', 'faq'];
@@ -65,8 +68,8 @@ const EMPTY: Partial<Record<ContentType, string>> = {
   <div class="lp">
     <PageHead
       :kicker="names.short"
-      :title="page.label"
-      :intro="page.description.replace('{name}', names.name)"
+      :title="title"
+      :intro="words(`${pageKey}.intro`)"
       :crumbs="[{ label: 'Beranda', to: { name: siteRouteName(portal, 'home') } }]"
     />
 

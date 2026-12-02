@@ -6,6 +6,7 @@ import { emptyPpdbSettings, LEVEL_NAME, LEVELS, ppdbRefusalText, rupiah, type Le
 import { ImButton, ImCard, ImCopy, ImDialog, ImField, ImNotice, ImPage, ImSpinner, ImSwitch, dateTimeShort, showToast } from '../../../shared/ui';
 import { mergeStale } from '../../account';
 import { ppdbClient } from '../../cms';
+import { portalRoute } from '../../content-admin';
 
 /**
  * The PPDB announcement and form, school by school: whether the form takes
@@ -273,6 +274,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         </div>
       </ImCard>
 
+      <p class="pp-words">
+        Judul dan kalimat di halaman PPDB serta formulir pendaftaran {{ LEVEL_NAME[level] }} diubah di
+        <RouterLink :to="{ name: portalRoute(level).settings }">Pengaturan portal {{ LEVEL_NAME[level] }}</RouterLink>, bagian Teks halaman lain.
+      </p>
+
       <div class="pp-bar">
         <span v-if="record?.updatedAt" class="pp-saved">Disimpan {{ dateTimeShort(record.updatedAt) }}</span>
         <span v-if="dirty" class="pp-dirty">Ada perubahan yang belum disimpan</span>
@@ -292,6 +298,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 
 <style scoped>
 .pp-state { display: grid; place-items: center; padding: 56px 0; }
+.pp-words { margin: 0; color: var(--im-mute); font-size: 14px; }
+.pp-words a { color: var(--im-plum); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .pp { display: grid; gap: 18px; }
 .pp-stack { display: grid; gap: 16px; }
 .pp-fit { justify-self: start; }

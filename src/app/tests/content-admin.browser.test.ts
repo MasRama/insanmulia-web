@@ -166,6 +166,10 @@ describe('portal content in the admin', () => {
     container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Tampilkan bagian Tanya jawab"]')!.click();
     await settle();
     expect(news.querySelector('summary small')?.textContent).toBe('1 teks diubah');
+    // The other pages: the PPDB announcement's headings are the school's too, with no switch to take a page off.
+    const ppdbPage = [...container.querySelectorAll('.hs-item')].find((item) => item.querySelector('summary b')?.textContent === 'Halaman PPDB')!;
+    expect(ppdbPage.querySelector('[role="switch"]')).toBeNull();
+    type(ppdbPage.querySelector<HTMLInputElement>('input[placeholder="Biaya per gelombang."]')!, 'Biaya tahun ini.');
     container.querySelector<HTMLButtonElement>('form.ps button[type="submit"]')!.click();
     await settle();
 
@@ -176,6 +180,7 @@ describe('portal content in the admin', () => {
     expect(site.data.settings.contact.instagram).toBe('https://instagram.com/sditinsanmulia');
     expect(site.data.settings.video.url).toBe('https://youtu.be/abcdefghijk');
     expect(site.data.settings.home).toEqual({ hidden: ['faq'], text: { 'news.title': 'Kabar dari kelas.' } });
+    expect(site.data.settings.pages).toEqual({ text: { 'ppdb.feesTitle': 'Biaya tahun ini.' } });
   });
 
   it('keeps an SD editor out of the PAUD portal', async () => {

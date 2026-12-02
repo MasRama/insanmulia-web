@@ -401,6 +401,8 @@ export const portalSettingsSchema = z.object({
       text: z.record(z.string().max(60), z.string().trim().max(600)).default({}),
     })
     .default({ hidden: [], text: {} }),
+  /** The words on the other public pages, written over their fallbacks (see `pages.ts`). */
+  pages: z.object({ text: z.record(z.string().max(60), z.string().trim().max(600)).default({}) }).default({ text: {} }),
   accreditation: text(10),
   stats: z.array(z.object({ value: text(16), label: text(60) })).max(4, 'Paling banyak 4 angka').default([]),
   visi: text(400),

@@ -4,6 +4,7 @@ import { defineAsyncComponent } from 'vue';
 export { contentRefusalText, createContentClient, fieldError, type ContentClient, type EntryListQuery } from './client';
 export { createSiteClient, type SiteClient, type SiteListQuery, type SitePortalData, type SiteResult } from './site';
 export { heroFallback, homeSections, homeShown, homeText, youtubeId, type HomeSectionDef, type HomeSettings, type HomeTextDef } from '../home';
+export { pageSections, pageText, type PageTexts } from '../pages';
 export {
   AGGREGATED_TYPES,
   CONTENT_PERMISSIONS,

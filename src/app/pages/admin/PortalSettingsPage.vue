@@ -7,6 +7,8 @@ import {
   emptySettings,
   fieldError,
   heroFallback,
+  homeSections,
+  pageSections,
   PORTAL_INFO,
   RichTextEditor,
   type Portal,
@@ -18,14 +20,15 @@ import { ImButton, ImCard, ImDialog, ImField, ImNotice, ImPage, ImSpinner, dateT
 import { mergeStale } from '../../account';
 import { contentClient } from '../../cms';
 import { PORTAL_LABEL, portalRoute } from '../../content-admin';
-import HomeSectionsEditor from './HomeSectionsEditor.vue';
 import ProfileVideoCard from './ProfileVideoCard.vue';
+import SectionTextsEditor from './SectionTextsEditor.vue';
 
 /**
  * A portal's own text: the home page hero and numbers, its profile video,
  * the words and visibility of each home page section, vision, mission, aims
- * and motto, profile, the head's welcome, contact details and the school's
- * PPDB brochure.
+ * and motto, profile, the head's welcome, contact details, the headings of
+ * the other pages (on a school, also its PPDB announcement and form) and the
+ * school's PPDB brochure.
  */
 const props = defineProps<{ portal: Portal }>();
 
@@ -162,7 +165,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
       <ProfileVideoCard v-model="draft.video" :errors="errors" />
 
       <ImCard title="Bagian halaman depan" description="Urut seperti di situs. Buka sebuah bagian untuk mengubah teksnya; teks yang dikosongkan memakai kalimat bawaan yang tertulis di kotaknya.">
-        <HomeSectionsEditor v-model="draft.home" :portal="portal" :errors="errors" />
+        <SectionTextsEditor v-model="draft.home" :sections="homeSections(portal)" path="settings.home.text" :errors="errors" />
       </ImCard>
 
       <ImCard title="Visi, misi, tujuan, dan moto">
@@ -216,6 +219,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
           <ImField v-model="draft.contact.youtube" label="YouTube" type="url" inputmode="url" :error="error('contact.youtube')" :maxlength="300" />
           <ImField v-model="draft.contact.tiktok" label="TikTok" type="url" inputmode="url" :error="error('contact.tiktok')" :maxlength="300" />
         </div>
+      </ImCard>
+
+      <ImCard
+        title="Teks halaman lain"
+        :description="
+          school
+            ? 'Judul dan paragraf pembuka tiap halaman, juga judul-judul di halaman PPDB dan formulir pendaftaran. Teks yang dikosongkan memakai kalimat bawaan yang tertulis di kotaknya.'
+            : 'Judul dan paragraf pembuka tiap halaman. Teks yang dikosongkan memakai kalimat bawaan yang tertulis di kotaknya.'
+        "
+      >
+        <SectionTextsEditor v-model="draft.pages" :sections="pageSections(portal)" path="settings.pages.text" :errors="errors" />
       </ImCard>
 
       <ImCard v-if="school" title="Brosur PPDB" description="Berkas brosur yang bisa diunduh di halaman pengumuman PPDB. Biaya, jadwal, dan syarat diatur di menu PPDB.">

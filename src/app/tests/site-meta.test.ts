@@ -89,6 +89,20 @@ describe('page meta', () => {
     });
   });
 
+  it('heads a page with the title and intro the school wrote for it', () => {
+    const SD_PAGES: Record<string, string> = { 'galeri.title': 'Dokumentasi kegiatan', 'galeri.intro': 'Foto dari kelas.', 'kontak.kick': 'Alamat', 'kontak.title': 'Mampir ke sekolah.' };
+    const written = reader({
+      settings: (portal) => ({
+        settings: { ...emptySettings(), pages: { text: portal === 'sd' ? SD_PAGES : {} } },
+        images: {},
+      }),
+    });
+    expect(describePage('/sd/galeri', written, ORIGIN)).toMatchObject({ title: 'Dokumentasi kegiatan | SDIT Insan Mulia Bululawang', description: 'Foto dari kelas.' });
+    // Kontak is named by its small label, as on its browser tab; the intro left alone keeps the page's own description.
+    expect(describePage('/sd/kontak', written, ORIGIN)).toMatchObject({ title: 'Alamat | SDIT Insan Mulia Bululawang', description: 'Alamat, telepon, WhatsApp, dan lokasi SDIT Insan Mulia Bululawang.' });
+    expect(describePage('/paud/galeri', written, ORIGIN)).toMatchObject({ title: 'Galeri | PAUD Insan Mulia Bululawang' });
+  });
+
   it('gives each school’s PPDB link its own WhatsApp preview, with the season and the committee’s opening line', () => {
     const ppdb = (level: 'sd' | 'paud') => ({ academicYear: '2027/2028', intro: level === 'paud' ? 'Pendaftaran KB, TK A, dan TK B dibuka.' : '' });
     expect(describePage('/ppdb/paud', reader(), ORIGIN, ppdb)).toEqual({
