@@ -17,8 +17,13 @@ import { securityHeaders } from '../headers';
 import { clientIp } from '../ip';
 import { createRateLimiter } from '../rate-limit';
 import { csrfHeaders, issueCsrf, mergeResponseCookies } from './helpers';
+import { createReferenceAuthApp } from '../../../features/auth/tests/app/accounts';
 
 const TEST_PASSWORD = 'correct horse battery staple';
+// The application closes registration. Accounts are registered on Auth as it
+// ships (same database, same CSRF check); tests about the application
+// pipeline expect the closed route's 404 once a request gets past every gate.
+const reference = createReferenceAuthApp();
 
 function testIp(): Record<string, string> {
   return { 'x-test-ip': `192.0.2.${Math.floor(Math.random() * 250) + 1}:${randomUUID()}` };
@@ -29,8 +34,8 @@ function uniqueEmail(): string {
 }
 
 async function registerWithCsrf(email: string, password = TEST_PASSWORD, name = 'Security Probe') {
-  const bootstrap = await issueCsrf(app);
-  const response = await app.request('/api/auth/register', {
+  const bootstrap = await issueCsrf(reference);
+  const response = await reference.request('/api/auth/register', {
     method: 'POST',
     headers: { ...csrfHeaders(bootstrap), 'Content-Type': 'application/json', ...testIp() },
     body: JSON.stringify({ name, email, password }),
@@ -72,6 +77,22 @@ describe('security headers', () => {
     expect(csp).toContain(`script-src 'self'`);
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).not.toContain('ws:');
+  });
+
+  it('loads styles and fonts from the site itself only', async () => {
+    for (const production of [false, true]) {
+      const csp = (await probeApp(production).request('/ok')).headers.get('Content-Security-Policy') ?? '';
+      expect(csp).toContain(`style-src 'self' 'unsafe-inline';`);
+      expect(csp).toContain(`font-src 'self' data:;`);
+    }
+  });
+
+  it('frames only the map and video embeds the public pages show', async () => {
+    for (const production of [false, true]) {
+      const csp = (await probeApp(production).request('/ok')).headers.get('Content-Security-Policy') ?? '';
+      expect(csp).toContain(`frame-src https://www.google.com https://maps.google.com https://www.youtube-nocookie.com;`);
+      expect(csp).toContain(`frame-ancestors 'none'`);
+    }
   });
 
   it('covers error responses, not just success', async () => {
@@ -162,7 +183,8 @@ describe('CSRF double-submit protection', () => {
       headers: { ...csrfHeaders(state), 'Content-Type': 'application/json' },
       body,
     });
-    expect(valid.status).toBe(201);
+    // Past the CSRF check, the closed registration route answers.
+    expect(valid.status).toBe(404);
   });
 
   it('leaves safe methods unenforced', async () => {
@@ -301,6 +323,22 @@ describe('rate limiting', () => {
     expect((await probe.request('/api/data')).status).toBe(200);
     expect((await probe.request('/api/data')).status).toBe(429);
     expect(now).toBe(0);
+  });
+
+  it('can count only the requests that were accepted, so refused sends cost nothing', async () => {
+    const limiter = createRateLimiter({ maxRequests: 2, windowMs: 60_000, name: 'test-counts', counts: (context) => context.res.status === 201, now: () => 0 });
+    const probe = new Hono();
+    probe.use('*', limiter.middleware);
+    probe.post('/form', async (context) => ((await context.req.text()) === 'ok' ? context.json({ ok: true }, 201) : context.json({ ok: false }, 409)));
+    const post = (body: string) => probe.request('/form', { method: 'POST', body });
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const refused = await post('bad');
+      expect(refused.status).toBe(409);
+      expect(refused.headers.get('X-RateLimit-Remaining')).toBe('2');
+    }
+    expect((await post('ok')).headers.get('X-RateLimit-Remaining')).toBe('1');
+    expect((await post('ok')).status).toBe(201);
+    expect((await post('ok')).status).toBe(429);
   });
 
   it('exposes global limit metadata on API responses but not on health probes', async () => {
@@ -576,10 +614,10 @@ describe('input normalization and unsafe keys', () => {
 
   it('discards prototype-pollution keys instead of merging them', async () => {
     const email = uniqueEmail();
-    const state = await issueCsrf(app);
+    const state = await issueCsrf(reference);
     const body = JSON.stringify({ name: 'Ada Lovelace', email, password: TEST_PASSWORD });
     const polluted = body.replace('{', '{"__proto__":{"polluted":true},');
-    const response = await app.request('/api/auth/register', {
+    const response = await reference.request('/api/auth/register', {
       method: 'POST',
       headers: { ...csrfHeaders(state), 'Content-Type': 'application/json', ...testIp() },
       body: polluted,
@@ -741,7 +779,8 @@ describe('request body Content-Type bypass', () => {
       headers: { ...csrfHeaders(state), 'Content-Type': 'text/plain', ...testIp() },
       body: JSON.stringify({ name: 'Security Probe', email, password: TEST_PASSWORD }),
     });
-    expect(response.status).toBe(201);
+    // Past the body limit, the closed registration route answers.
+    expect(response.status).toBe(404);
   });
 
   it('denies the upload budget to unrelated endpoints declaring multipart', async () => {

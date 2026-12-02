@@ -1,0 +1,186 @@
+/*
+ * Insan Mulia design tokens and base styles, taken from the school's logo.
+ * Every screen, public and admin, reads these. The look: warm paper, plum
+ * (the Yayasan), SD magenta and PAUD purple as solid blocks, the logo's three
+ * windows (sky, lime, sun) as the only secondary accents, crisp white cards
+ * with a hairline border, Baloo 2 800 headlines over Nunito.
+ * No gradient washes, glows or tinted chips above headlines.
+ */
+:root {
+  --im-paper: #FFF8F0;
+  --im-paper-2: #FBEEE2;
+  --im-card: #FFFFFF;
+  --im-ink: #2A1530;
+  --im-ink-2: #4F3C55;
+  --im-mute: #7A6A7F;
+  --im-faint: #A99CAC;
+  --im-line: #F0E2D6;
+  --im-line-strong: #DFCBBE;
+
+  --im-plum: #3A1640;
+  --im-plum-2: #4D2155;
+  --im-sd: #C2549A;
+  --im-sd-deep: #A23E7F;
+  --im-paud: #8B56A0;
+  --im-paud-deep: #714287;
+  --im-sky: #0AA0DC;
+  --im-lime: #A3C622;
+  --im-sun: #FFE11A;
+  --im-red: #B4321F;
+  --im-red-soft: #FBEAE6;
+  --im-green-soft: #EEF5D6;
+  --im-sun-soft: #FFF6C2;
+
+  --im-display: 'Baloo 2 Variable', 'Baloo 2', system-ui, sans-serif;
+  --im-font: 'Nunito Variable', 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --im-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --im-radius-s: 10px;
+  --im-radius: 14px;
+  --im-radius-l: 20px;
+  --im-radius-xl: 28px;
+  --im-shadow-pop: 0 10px 30px -12px rgba(42, 21, 48, .28);
+  --im-shadow-modal: 0 24px 60px -20px rgba(42, 21, 48, .5);
+  --im-focus: 0 0 0 3px rgba(58, 22, 64, .22);
+  --im-safe-top: env(safe-area-inset-top, 0px);
+  --im-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html {
+  background: var(--im-paper);
+  color: var(--im-ink);
+  font-family: var(--im-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background: var(--im-paper);
+  color: var(--im-ink);
+  font-family: var(--im-font);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+/* Insan Mulia screens: the root of every app-owned page. */
+.im {
+  min-height: 100dvh;
+  background: var(--im-paper);
+  color: var(--im-ink);
+  font-family: var(--im-font);
+  -webkit-tap-highlight-color: transparent;
+}
+.im *, .im *::before, .im *::after { box-sizing: border-box; }
+/* Resets carry no class weight, so a component class (.s-btn--wh) always beats them. */
+:where(.im) button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:where(.im) button:disabled { cursor: default; }
+:where(.im) :is(input, textarea, select) { font: inherit; color: inherit; }
+:where(.im) a { color: inherit; text-decoration: none; }
+.im :focus-visible { outline: 2px solid var(--im-plum); outline-offset: 2px; }
+.im .num { font-variant-numeric: tabular-nums; }
+
+/* Headline type: Baloo 2 800, tight. */
+.im-display {
+  font-family: var(--im-display);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: .98;
+}
+
+/* The small uppercase label above a section headline (plain text, never a chip). */
+.im-kicker {
+  color: var(--im-paud);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+.im-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* A table of records in a white card; on phones each row stacks. */
+.im-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.im-table th {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--im-line);
+  color: var(--im-mute);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.im-table td { padding: 14px 16px; border-bottom: 1px solid var(--im-line); vertical-align: middle; }
+.im-table tr:last-child td { border-bottom: 0; }
+.im-table tbody tr[data-clickable] { cursor: pointer; }
+.im-table tbody tr[data-clickable]:hover td { background: #FBF9F4; }
+.im-table .im-table-end { text-align: right; white-space: nowrap; }
+.im-table .im-table-sub { display: block; margin-top: 2px; color: var(--im-mute); font-size: 13px; }
+
+@media (max-width: 719px) {
+  .im-table thead { display: none; }
+  .im-table, .im-table tbody, .im-table tr, .im-table td { display: block; width: 100%; }
+  .im-table tr { padding: 12px 16px; border-bottom: 1px solid var(--im-line); }
+  .im-table tr:last-child { border-bottom: 0; }
+  .im-table td { padding: 2px 0; border: 0; }
+  .im-table .im-table-end { text-align: left; }
+}
+
+/* A native select styled like the other fields. */
+.im-select {
+  width: 100%;
+  height: 46px;
+  padding: 0 38px 0 14px;
+  border: 1.5px solid var(--im-line);
+  border-radius: 12px;
+  appearance: none;
+  background-color: var(--im-card);
+  background-image: linear-gradient(45deg, transparent 50%, var(--im-mute) 50%), linear-gradient(135deg, var(--im-mute) 50%, transparent 50%);
+  background-position: right 19px center, right 14px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  font-size: 15px;
+  font-weight: 600;
+}
+.im-select:focus { border-color: var(--im-plum); box-shadow: var(--im-focus); outline: 0; }
+
+/* The page behind an open dialog stops scrolling. */
+body.im-locked { overflow: hidden; }
+
+@media print {
+  .im { background: #fff; min-height: 0; }
+  .im-no-print { display: none !important; }
+}
+
+/* Article text: what the editor writes and what a news or profile page shows. */
+.im-prose { color: var(--im-ink); font-size: 16.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.im-prose > :first-child { margin-top: 0; }
+.im-prose > :last-child { margin-bottom: 0; }
+.im-prose p { margin: 0 0 1em; }
+.im-prose h2, .im-prose h3, .im-prose h4 { margin: 1.6em 0 .5em; font-family: var(--im-display); font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+.im-prose h2 { font-size: 1.55em; }
+.im-prose h3 { font-size: 1.25em; }
+.im-prose h4 { font-size: 1.08em; }
+.im-prose a { color: var(--im-sd-deep); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.im-prose ul, .im-prose ol { margin: 0 0 1em; padding-left: 1.4em; }
+/* The base reset drops list markers; an article keeps its bullets and numbers. */
+.im-prose ul { list-style: disc; }
+.im-prose ol { list-style: decimal; }
+.im-prose li::marker { color: var(--im-mute); font-weight: 700; }
+.im-prose li { margin: .3em 0; }
+.im-prose li > p { margin: 0; }
+.im-prose blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 4px solid var(--im-sun); color: var(--im-ink-2); font-size: 1.05em; font-weight: 600; }
+.im-prose hr { height: 2px; margin: 2em 0; border: 0; background: var(--im-line); }
+.im-prose img { display: block; max-width: 100%; height: auto; margin: 1.4em 0; border-radius: var(--im-radius); }
+.im-prose figure { margin: 1.4em 0; }
+.im-prose figcaption { margin-top: 8px; color: var(--im-mute); font-size: .88em; }

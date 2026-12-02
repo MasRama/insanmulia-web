@@ -2,11 +2,14 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import devServer, { defaultOptions } from '@hono/vite-dev-server';
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { resolve } from 'path';
 import { readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
+
+// dotenv 17+ announces every load on stderr unless asked not to.
+dotenv.config({ quiet: true });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -35,6 +38,25 @@ function applicationRuntime() {
   };
 }
 
+/**
+ * Single-file components only define a component: importing one runs nothing
+ * else. Telling the bundler so lets it drop the ones a barrel re-exports but a
+ * page never uses, so `import { mediaAccess } from '.../media/web'` on the
+ * public site does not ship the media picker, nor the admin component kit.
+ * Their styles stay side effects and come along with every component that is used.
+ * This needs components to keep their code in <script setup>; src/app/tests/components-side-effect-free.test.ts checks it.
+ */
+function componentsAreSideEffectFree() {
+  return {
+    name: 'insanmulia-components-side-effect-free',
+    enforce: 'post',
+    apply: 'build',
+    transform(_code, id) {
+      return /\/src\/.+\.vue$/.test(id) ? { moduleSideEffects: false } : null;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     applicationRuntime(),
@@ -48,6 +70,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     vue(),
+    componentsAreSideEffectFree(),
   ],
   root: 'resources',
   publicDir: '../public',

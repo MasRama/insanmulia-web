@@ -23,6 +23,14 @@ describe('application permissions', () => {
     );
     expect(slugs).toEqual([
       'activity.view',
+      'content.paud',
+      'content.sd',
+      'content.yayasan',
+      'media.delete',
+      'media.upload',
+      'media.view',
+      'ppdb.manage',
+      'ppdb.view',
       'roles.create',
       'roles.delete',
       'roles.edit',
@@ -41,6 +49,6 @@ describe('application permissions', () => {
            WHERE r.slug = 'admin'`,
         )
         .get(),
-    ).toEqual({ count: 10 });
+    ).toEqual({ count: 18 });
   });
 });
