@@ -7,13 +7,14 @@ import {
   applicationQuerySchema,
   DOCUMENT_KINDS,
   DOCUMENT_MAX_BYTES,
-  DOCUMENTS,
+  documentRequirements,
   exportQuerySchema,
   LEVEL_LABEL,
   LEVELS,
   ppdbSettingsUpdateSchema,
   registrationSeason,
   reviewSchema,
+  schoolToday,
   type ApplicationPage,
   type DocumentKind,
   type Level,
@@ -114,7 +115,7 @@ export function createPpdbRoutes(host: PpdbServerHost) {
         // Report the missing documents with the answers, so a family fixes everything in one go.
         const errors = validationErrors(parsed.error);
         const level = (LEVELS as readonly unknown[]).includes(spam.level) ? (spam.level as Level) : null;
-        for (const requirement of level ? DOCUMENTS[level] : []) {
+        for (const requirement of level ? documentRequirements(level, settings.levels[level], schoolToday(now())) : []) {
           if (requirement.required && !files[requirement.kind]) errors[`documents.${requirement.kind}`] = ['Berkas ini wajib diunggah'];
         }
         return context.json({ success: false as const, message: 'Validation failed', code: 'VALIDATION_ERROR' as const, errors }, 422);
@@ -126,7 +127,9 @@ export function createPpdbRoutes(host: PpdbServerHost) {
       const duplicate = () => refuse(context, 409, `This NIK is already registered for ${LEVEL_LABEL[values.level]} this season`, 'ALREADY_REGISTERED');
       if (isRegistered(values.level, season, values.student.nik)) return duplicate();
 
-      const prepared = await prepareDocuments(values.level, files);
+      // What the form asked this family for: the committee's choice, and no transfer proof in a free wave.
+      const requirements = documentRequirements(values.level, level, schoolToday(now()));
+      const prepared = await prepareDocuments(requirements, files);
       if (!prepared.ok) return context.json({ success: false as const, message: 'Validation failed', code: 'VALIDATION_ERROR' as const, errors: prepared.errors }, 422);
       const id = randomUUID();
       let documents;
@@ -135,7 +138,8 @@ export function createPpdbRoutes(host: PpdbServerHost) {
       } catch {
         return refuse(context, 500, 'The documents could not be saved; send the form again', 'UPLOAD_FAILED');
       }
-      const result = insertApplication(values, season, now(), { id, documents });
+      const requested = requirements.map(({ kind, required }) => ({ kind, required }));
+      const result = insertApplication(values, season, now(), { id, documents, requested });
       if (result.status === 'duplicate') {
         // Another send of the same child won the race: this one's files go.
         await removeDocuments(host.storage, id, documents);

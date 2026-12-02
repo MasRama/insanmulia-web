@@ -5,11 +5,11 @@ import { useRouter } from 'vue-router';
 import { useAuthSession } from '../../../features/auth/web';
 import {
   applicationSections,
-  DOCUMENTS,
   documentPath,
   LEVEL_LABEL,
   phoneDisplay,
   ppdbRefusalText,
+  requestedDocuments,
   STATUS_LABEL,
   STATUSES,
   type Application,
@@ -114,7 +114,7 @@ const sections = computed(() => (application.value ? applicationSections(applica
 const documents = computed(() => {
   const current = application.value;
   if (!current) return [];
-  return DOCUMENTS[current.level].map((requirement) => {
+  return requestedDocuments(current).map((requirement) => {
     const sent = current.documents.find((item) => item.kind === requirement.kind);
     return { ...requirement, sent, url: sent ? documentPath(current.id, requirement.kind) : null };
   });

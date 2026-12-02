@@ -400,9 +400,10 @@ export const portalSettingsSchema = z.object({
       hidden: z.array(z.string().max(40)).max(40).default([]),
       text: z.record(z.string().max(60), z.string().trim().max(600)).default({}),
     })
-    .default({ hidden: [], text: {} }),
+    // A factory: Zod copies a default one level deep, and the editor writes into `text`.
+    .default(() => ({ hidden: [], text: {} })),
   /** The words on the other public pages, written over their fallbacks (see `pages.ts`). */
-  pages: z.object({ text: z.record(z.string().max(60), z.string().trim().max(600)).default({}) }).default({ text: {} }),
+  pages: z.object({ text: z.record(z.string().max(60), z.string().trim().max(600)).default({}) }).default(() => ({ text: {} })),
   accreditation: text(10),
   stats: z.array(z.object({ value: text(16), label: text(60) })).max(4, 'Paling banyak 4 angka').default([]),
   visi: text(400),

@@ -12,8 +12,11 @@ import { createLocalAssetStorage } from '../../../shared/storage';
 import { createPpdbRoutes, ppdbAccess, type Application, type PpdbServerHost } from '..';
 import {
   DOCUMENT_MAX_BYTES,
+  documentRequirements,
   emptyPpdbSettings,
   EXPORT_COLUMNS,
+  freeRegistration,
+  requestedDocuments,
   MIN_FILL_MS,
   PPDB_REFUSAL_CODES,
   type ApplicationInput,
@@ -375,6 +378,33 @@ describe('the documents sent with a registration', () => {
     expect(storedFolders()).toEqual([]);
   });
 
+  it('asks what the committee chose, and no transfer proof in a free wave', async () => {
+    await settings({
+      paud: {
+        documents: { akta: 'required', foto: 'off' },
+        waves: [{ name: 'Gelombang 1', start: '2026-11-01', end: '2026-12-31', fees: [{ label: 'Pendaftaran', amount: 0 }, { label: 'Infaq', amount: 200_000 }] }],
+      },
+    });
+    const missing = await register({}, { kk: jpeg() });
+    expect(((await missing.json()) as { errors: Record<string, string[]> }).errors).toEqual({ 'documents.akta': ['Berkas ini wajib diunggah'] });
+
+    // A file the form no longer asks for is left out, not kept.
+    const response = await register({}, { kk: jpeg(), akta: pdf('akta.pdf'), foto: jpeg('foto.jpg') });
+    expect(response.status, await response.clone().text()).toBe(201);
+    const application = await applicationOf('PAUD-2027-0001');
+    expect(application.documents.map((item) => item.kind)).toEqual(['kk', 'akta']);
+    // The registration keeps what it was asked for, whatever the committee changes later.
+    expect(application.requested).toEqual([
+      { kind: 'kk', required: true },
+      { kind: 'akta', required: true },
+    ]);
+
+    // The committee may still ask for the proof in a free wave.
+    await settings({ paud: { waves: [{ name: 'Gelombang 1', start: '2026-11-01', end: '2026-12-31', fees: [{ label: 'Pendaftaran', amount: 0 }], transferProof: true }] } });
+    const asked = await register({ student: student({ nik: '3507010101210009' }) }, { kk: jpeg(), akta: pdf() });
+    expect(((await asked.json()) as { errors: Record<string, string[]> }).errors).toEqual({ 'documents.transfer': ['Berkas ini wajib diunggah'] });
+  });
+
   it('takes only photos and PDFs within the size limit, whatever the file claims to be', async () => {
     const disguised = new File(['<script>alert(1)</script>'], 'kk.jpg', { type: 'image/jpeg' });
     const tooLarge = new File([new Uint8Array(PDF), new Uint8Array(DOCUMENT_MAX_BYTES)], 'besar.pdf', { type: 'application/pdf' });
@@ -492,6 +522,40 @@ function column(index: number): string {
 }
 
 describe('the contract', () => {
+  it('starts every blank settings afresh, whatever an earlier one was given', () => {
+    const first = emptyPpdbSettings();
+    first.levels.paud.open = true;
+    first.levels.paud.documents.foto = 'off';
+    first.levels.sd.waves.push({ name: 'Gelombang 1', start: '', end: '', fees: [] });
+    const second = emptyPpdbSettings();
+    expect([second.levels.paud.open, second.levels.paud.documents, second.levels.sd.waves]).toEqual([false, {}, []]);
+  });
+
+  it('reads a wave as free when nothing costs anything or its registration fee is 0', () => {
+    expect(freeRegistration({ fees: [] })).toBe(true);
+    expect(freeRegistration({ fees: [{ label: 'Biaya pendaftaran', amount: 0 }, { label: 'Infaq', amount: 200_000 }] })).toBe(true);
+    expect(freeRegistration({ fees: [{ label: 'Pendaftaran', amount: 150_000 }] })).toBe(false);
+    expect(freeRegistration({ fees: [{ label: 'Infaq', amount: 200_000 }] })).toBe(false);
+  });
+
+  it('asks for the transfer proof by the wave being paid for: the running one, else the next', () => {
+    const paid = { name: 'Gelombang 2', start: '2027-01-01', end: '', fees: [{ label: 'Pendaftaran', amount: 150_000 }] };
+    const free = { name: 'Gelombang 1', start: '2026-12-01', end: '2026-12-31', fees: [{ label: 'Pendaftaran', amount: 0 }] };
+    const kinds = (today: string) => documentRequirements('sd', { documents: {}, waves: [free, paid] }, today).map((item) => item.kind);
+    expect(kinds('2026-11-20')).toEqual(['kk', 'akta', 'ijazah']);
+    expect(kinds('2026-12-15')).toEqual(['kk', 'akta', 'ijazah']);
+    expect(kinds('2027-01-05')).toEqual(['kk', 'akta', 'ijazah', 'transfer']);
+    // No waves set: the proof follows the committee's choice alone.
+    expect(documentRequirements('paud', { documents: { transfer: 'optional' }, waves: [] }, '2026-11-20').find((item) => item.kind === 'transfer')?.required).toBe(false);
+    // A registration made before the choice existed reads its school's old list.
+    expect(requestedDocuments({ level: 'sd', requested: null }).map((item) => [item.kind, item.required])).toEqual([
+      ['kk', true],
+      ['akta', false],
+      ['ijazah', true],
+      ['transfer', true],
+    ]);
+  });
+
   it('declares every refusal code the routes send', () => {
     const source = readFileSync('src/features/ppdb/server/routes.ts', 'utf8');
     const sent = [...source.matchAll(/, '([A-Z][A-Z0-9_]+)'(?=\)|, \{)/g)].map((match) => match[1]!);

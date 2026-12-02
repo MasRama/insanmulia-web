@@ -12,7 +12,7 @@ import {
   DISTANCES,
   DOCUMENT_ACCEPT,
   DOCUMENT_MAX_BYTES,
-  DOCUMENTS,
+  documentRequirements,
   EDUCATION,
   fileSize,
   GENDER_LABEL,
@@ -29,6 +29,7 @@ import {
   RELIGIONS,
   RESIDENCES,
   SCHOLARSHIP_KINDS,
+  schoolToday,
   shrinkPhoto,
   SPECIAL_NEEDS,
   TRANSPORTS,
@@ -369,7 +370,12 @@ interface Picked {
   preview: string | null;
 }
 const DOCUMENT_STEP = STEPS.findIndex((item) => item.title === 'Berkas');
-const requirements = computed(() => DOCUMENTS[values.level as Level]);
+// What this school asks for today: the committee's choice, and no transfer proof in a free wave.
+const requirements = computed(() => {
+  const level = values.level as Level;
+  return documentRequirements(level, props.form.levels[level], schoolToday());
+});
+const asksTransfer = computed(() => requirements.value.some((requirement) => requirement.kind === 'transfer'));
 const picked = reactive<Partial<Record<DocumentKind, Picked>>>({});
 const preparing = reactive<Partial<Record<DocumentKind, boolean>>>({});
 const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
@@ -426,9 +432,10 @@ function documentIssues(): Record<string, string> {
 
 const pickedList = computed(() => requirements.value.filter((requirement) => picked[requirement.kind]));
 const pickedBytes = computed(() => pickedList.value.reduce((sum, requirement) => sum + (picked[requirement.kind]?.file.size ?? 0), 0));
+// The account shows beside the transfer proof, and only while one is asked for.
 const levelPayment = computed(() => {
   const own = props.form.levels[values.level as Level]?.payment;
-  return own?.number ? own : null;
+  return asksTransfer.value && own?.number ? own : null;
 });
 const accountCopied = ref(false);
 async function copyAccount(): Promise<void> {
@@ -888,7 +895,8 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
             </div>
             <button type="button" class="pf-copy" @click="copyAccount"><component :is="accountCopied ? Check : Copy" :size="16" aria-hidden="true" />{{ accountCopied ? 'Tersalin' : 'Salin nomor' }}</button>
           </div>
-          <div class="pf-docs">
+          <p v-if="!requirements.length" class="pf-note">{{ levelName }} tidak meminta berkas untuk saat ini. Lanjutkan ke langkah berikutnya.</p>
+          <div v-else class="pf-docs">
             <div v-for="requirement in requirements" :key="requirement.kind" class="pf-doc" :class="{ 'is-bad': err(`documents.${requirement.kind}`), 'is-set': picked[requirement.kind] }">
               <div class="pf-doc-head">
                 <b :id="id(`documents.${requirement.kind}-label`)">{{ requirement.label }}</b>

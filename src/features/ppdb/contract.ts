@@ -363,6 +363,12 @@ export type Parent = ApplicationValues['father'];
 export const DOCUMENT_KINDS = ['kk', 'akta', 'foto', 'ijazah', 'transfer'] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
+/** How a school asks for a document: it must come with the form, it may follow later, or it is not asked for. */
+export const DOCUMENT_MODES = ['required', 'optional', 'off'] as const;
+export type DocumentMode = (typeof DOCUMENT_MODES)[number];
+export const DOCUMENT_MODE_LABEL: Record<DocumentMode, string> = { required: 'Wajib', optional: 'Boleh menyusul', off: 'Tidak diminta' };
+
+/** A document as the form asks for it. */
 export interface DocumentRequirement {
   kind: DocumentKind;
   label: string;
@@ -370,26 +376,84 @@ export interface DocumentRequirement {
   required: boolean;
 }
 
-/** What each school asks families to upload, in the order the form shows them. */
-export const DOCUMENTS: Record<Level, readonly DocumentRequirement[]> = {
-  paud: [
-    { kind: 'kk', label: 'Kartu Keluarga', hint: 'Foto atau scan KK yang memuat nama anak.', required: true },
-    { kind: 'akta', label: 'Akta kelahiran', hint: 'Boleh menyusul bila belum ada.', required: false },
-    { kind: 'foto', label: 'Foto anak terbaru', hint: 'Wajah anak terlihat jelas, latar polos.', required: false },
-    { kind: 'transfer', label: 'Bukti transfer biaya pendaftaran', hint: 'Foto atau screenshot bukti transfer.', required: true },
-  ],
-  sd: [
-    { kind: 'kk', label: 'Kartu Keluarga', hint: 'Foto atau scan KK yang memuat nama anak.', required: true },
-    { kind: 'akta', label: 'Akta kelahiran', hint: 'Boleh menyusul bila belum ada.', required: false },
-    {
-      kind: 'ijazah',
-      label: 'Ijazah, surat kelulusan, atau surat aktif sekolah',
-      hint: 'Dari TK/PAUD asal. Pindahan: surat pindah atau surat aktif dari sekolah asal.',
-      required: true,
-    },
-    { kind: 'transfer', label: 'Bukti transfer biaya pendaftaran', hint: 'Foto atau screenshot bukti transfer.', required: true },
-  ],
+/** A document a registration was asked for, kept with it so the committee checks it against what the family saw. */
+export interface DocumentRequest {
+  kind: DocumentKind;
+  required: boolean;
+}
+
+const KK = { label: 'Kartu Keluarga', hint: 'Foto atau scan KK yang memuat nama anak.' };
+const AKTA = { label: 'Akta kelahiran', hint: 'Foto atau scan akta kelahiran anak.' };
+const FOTO = { label: 'Foto anak terbaru', hint: 'Wajah anak terlihat jelas, latar polos.' };
+const TRANSFER = { label: 'Bukti transfer biaya pendaftaran', hint: 'Foto atau screenshot bukti transfer.' };
+
+/** What each document is called on each school's form, in the order the form shows them. */
+export const DOCUMENT_INFO: Record<Level, Record<DocumentKind, { label: string; hint: string }>> = {
+  paud: {
+    kk: KK,
+    akta: AKTA,
+    foto: FOTO,
+    ijazah: { label: 'Surat keterangan sekolah asal', hint: 'Untuk pindahan: surat pindah atau surat aktif dari PAUD atau TK asal.' },
+    transfer: TRANSFER,
+  },
+  sd: {
+    kk: KK,
+    akta: AKTA,
+    foto: FOTO,
+    ijazah: { label: 'Ijazah, surat kelulusan, atau surat aktif sekolah', hint: 'Dari TK/PAUD asal. Pindahan: surat pindah atau surat aktif dari sekolah asal.' },
+    transfer: TRANSFER,
+  },
 };
+
+/** What each school asks for until the committee changes it. */
+export const DEFAULT_DOCUMENT_MODES: Record<Level, Record<DocumentKind, DocumentMode>> = {
+  paud: { kk: 'required', akta: 'optional', foto: 'optional', ijazah: 'off', transfer: 'required' },
+  sd: { kk: 'required', akta: 'optional', foto: 'off', ijazah: 'required', transfer: 'required' },
+};
+
+/** How a school asks for each document: the committee's choice, else the school's default. */
+export function documentModes(level: Level, chosen: Partial<Record<DocumentKind, DocumentMode>> | undefined): Record<DocumentKind, DocumentMode> {
+  return { ...DEFAULT_DOCUMENT_MODES[level], ...chosen };
+}
+
+/** A wave whose registration costs nothing: no fee at all, or a "Pendaftaran" fee of 0. */
+export function freeRegistration(wave: Pick<Wave, 'fees'>): boolean {
+  return !wave.fees.some((fee) => fee.amount > 0) || wave.fees.some((fee) => /daftar/i.test(fee.label) && fee.amount === 0);
+}
+
+/** Whether a wave asks for the transfer proof: the committee's switch, else not when registration is free. */
+export function waveAsksTransfer(wave: Pick<Wave, 'fees' | 'transferProof'>): boolean {
+  return wave.transferProof ?? !freeRegistration(wave);
+}
+
+/**
+ * The wave a family registering today pays for: the one running, else the
+ * next to start (the form may open before it), else none.
+ */
+export function registrationWave(waves: readonly Wave[], today: string): Wave | null {
+  return currentWave(waves, today) ?? waves.find((wave) => wave.start && wave.start > today) ?? null;
+}
+
+/**
+ * The documents a school's form asks for today, in order: each the committee
+ * did not turn off, and the transfer proof only while the wave being paid
+ * for asks for one.
+ */
+export function documentRequirements(level: Level, settings: Pick<LevelSettings, 'documents' | 'waves'>, today: string): DocumentRequirement[] {
+  const modes = documentModes(level, settings.documents);
+  const wave = registrationWave(settings.waves, today);
+  return DOCUMENT_KINDS.filter((kind) => modes[kind] !== 'off' && (kind !== 'transfer' || !wave || waveAsksTransfer(wave))).map((kind) => ({
+    kind,
+    ...DOCUMENT_INFO[level][kind],
+    required: modes[kind] === 'required',
+  }));
+}
+
+/** What a registration was asked for; one made before the committee could choose, what its school asked then. */
+export function requestedDocuments(application: Pick<Application, 'level' | 'requested'>): DocumentRequirement[] {
+  const requested = application.requested ?? DOCUMENT_KINDS.filter((kind) => DEFAULT_DOCUMENT_MODES[application.level][kind] !== 'off').map((kind) => ({ kind, required: DEFAULT_DOCUMENT_MODES[application.level][kind] === 'required' }));
+  return requested.map((item) => ({ ...item, ...DOCUMENT_INFO[application.level][item.kind] }));
+}
 
 export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
   kk: 'Kartu Keluarga',
@@ -421,6 +485,8 @@ export interface Application extends ApplicationValues {
   status: ApplicationStatus;
   note: string;
   documents: StoredDocument[];
+  /** What the form asked for when the family sent it; null for registrations made before the committee could choose. */
+  requested: DocumentRequest[] | null;
   createdAt: number;
   updatedAt: number;
   revision: number;
@@ -492,6 +558,8 @@ export const waveSchema = z
       .array(z.object({ label: z.string().trim().min(1, 'Nama biaya wajib diisi').max(80), amount: z.number().int().min(0).max(100_000_000) }))
       .max(10, 'Paling banyak 10 biaya')
       .default([]),
+    /** Whether families in this wave upload a transfer proof; unset follows the fees (none when registration is free). */
+    transferProof: z.boolean().optional(),
   })
   .refine((wave) => !wave.start || !wave.end || wave.end >= wave.start, { message: 'Tanggal selesai tidak boleh sebelum tanggal mulai', path: ['end'] });
 export type Wave = z.infer<typeof waveSchema>;
@@ -505,6 +573,8 @@ export const levelSettingsSchema = z.object({
   online: lines(10, 'langkah'),
   offline: lines(10, 'langkah'),
   requirements: lines(10, 'syarat'),
+  /** How the form asks for each document; a document left out follows the school's default. */
+  documents: z.partialRecord(z.enum(DOCUMENT_KINDS), z.enum(DOCUMENT_MODES)).default(() => ({})),
   hours: text(160),
   contacts: z
     .array(
@@ -534,9 +604,10 @@ export const ppdbSettingsSchema = z.object({
     .max(20)
     .refine((value) => value === '' || (/^\d{4}\/\d{4}$/.test(value) && Number(value.slice(5)) === Number(value.slice(0, 4)) + 1), 'Tulis dua tahun berurutan, seperti 2026/2027')
     .default(''),
+  // Factories, not values: Zod copies a default only one level deep, so a shared one would carry one school's edits into the next.
   levels: z
-    .object({ sd: levelSettingsSchema.default(levelSettingsSchema.parse({})), paud: levelSettingsSchema.default(levelSettingsSchema.parse({})) })
-    .default({ sd: levelSettingsSchema.parse({}), paud: levelSettingsSchema.parse({}) }),
+    .object({ sd: levelSettingsSchema.default(() => levelSettingsSchema.parse({})), paud: levelSettingsSchema.default(() => levelSettingsSchema.parse({})) })
+    .default(() => ({ sd: levelSettingsSchema.parse({}), paud: levelSettingsSchema.parse({}) })),
 });
 export type PpdbSettings = z.infer<typeof ppdbSettingsSchema>;
 

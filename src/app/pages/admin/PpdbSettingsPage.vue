@@ -2,17 +2,18 @@
 import { ExternalLink, MessageCircle, Plus, X } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
-import { emptyPpdbSettings, LEVEL_NAME, LEVELS, ppdbRefusalText, rupiah, type Level, type PpdbSettings, type PpdbSettingsRecord } from '../../../features/ppdb/web';
+import { documentModes, emptyPpdbSettings, freeRegistration, LEVEL_NAME, LEVELS, ppdbRefusalText, rupiah, waveAsksTransfer, type Level, type PpdbSettings, type PpdbSettingsRecord, type Wave } from '../../../features/ppdb/web';
 import { ImButton, ImCard, ImCopy, ImDialog, ImField, ImNotice, ImPage, ImSpinner, ImSwitch, dateTimeShort, showToast } from '../../../shared/ui';
 import { mergeStale } from '../../account';
 import { ppdbClient } from '../../cms';
 import { portalRoute } from '../../content-admin';
+import PpdbDocumentsCard from './PpdbDocumentsCard.vue';
 
 /**
  * The PPDB announcement and form, school by school: whether the form takes
  * registrations, the waves and their fees, how to register online and in
- * person, what to bring, who to ask, and what a family reads once
- * registered. The academic year is shared.
+ * person, which documents the form asks for, what to bring, who to ask,
+ * and what a family reads once registered. The academic year is shared.
  */
 const record = ref<PpdbSettingsRecord | null>(null);
 const draft = reactive<PpdbSettings>(emptyPpdbSettings());
@@ -84,6 +85,13 @@ function addWave(): void {
   const fees = (waves.at(-1)?.fees ?? []).map((fee) => ({ label: fee.label, amount: fee.amount }));
   waves.push({ name: `Gelombang ${waves.length + 1}`, start: '', end: '', fees });
 }
+// The transfer proof per wave: on unless registration is free, until the committee flips it.
+const asksTransfer = computed(() => documentModes(level.value, current.value.documents).transfer !== 'off');
+function transferHint(wave: Wave): string {
+  if (waveAsksTransfer(wave)) return 'Orang tua mengunggah bukti transfer saat mendaftar di gelombang ini.';
+  return wave.transferProof === undefined && freeRegistration(wave) ? 'Mati karena biaya pendaftarannya gratis.' : 'Orang tua tidak perlu mengunggah bukti transfer di gelombang ini.';
+}
+
 function addFee(index: number): void {
   const fees = current.value.waves[index]!.fees;
   if (fees.length < 10) fees.push({ label: '', amount: 0 });
@@ -237,10 +245,19 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               <button type="button" class="pp-remove" :aria-label="`Hapus biaya ${feeIndex + 1}`" @click="wave.fees.splice(feeIndex, 1)"><X :size="18" /></button>
             </div>
             <ImButton v-if="wave.fees.length < 10" variant="outline" size="sm" @click="addFee(index)"><Plus :size="16" />Tambah biaya</ImButton>
+            <div v-if="asksTransfer" class="pp-proof">
+              <div>
+                <b>Minta bukti transfer</b>
+                <p class="pp-help">{{ transferHint(wave) }}</p>
+              </div>
+              <ImSwitch :model-value="waveAsksTransfer(wave)" :label="`Minta bukti transfer di ${wave.name || `gelombang ${index + 1}`}`" @update:model-value="wave.transferProof = $event" />
+            </div>
           </fieldset>
           <ImButton v-if="current.waves.length < 6" variant="outline" size="sm" @click="addWave"><Plus :size="16" />Tambah gelombang</ImButton>
         </div>
       </ImCard>
+
+      <PpdbDocumentsCard v-model="current.documents" :level="level" />
 
       <ImCard title="Cara mendaftar" description="Satu langkah per baris; nomornya dibuat otomatis.">
         <div class="pp-stack">
@@ -327,6 +344,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 .pp-waves { display: grid; gap: 16px; justify-items: start; }
 .pp-wave { display: grid; width: 100%; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--im-line); border-radius: var(--im-radius-l); background: var(--im-paper); }
 .pp-wave > .im-button { justify-self: start; }
+.pp-proof { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid var(--im-line); }
+.pp-proof b { font-size: 14.5px; font-weight: 800; }
 .pp-wave-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: start; padding-bottom: 12px; border-bottom: 1px solid var(--im-line); }
 .pp-fee { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; align-items: start; }
 .pp-pay { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; }
