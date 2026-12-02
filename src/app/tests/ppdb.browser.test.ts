@@ -304,6 +304,8 @@ describe('PPDB on the public site', () => {
     expect(container.querySelector('.pf-doc.is-bad .pf-error')?.textContent).toBe('Kirim foto (JPG atau PNG) atau file PDF');
     await uploadRequired('paud');
     expect(container.querySelectorAll('.pf-doc.is-set')).toHaveLength(2);
+    // With the last red mark fixed, the notice pointing at the marks goes too.
+    expect(container.querySelector('.pf-notice')).toBeNull();
     await next();
 
     expect(stepTitle()).toBe('Kirim');

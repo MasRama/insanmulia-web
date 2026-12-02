@@ -346,12 +346,17 @@ const NEED_OPTIONS = SPECIAL_NEEDS.filter((option) => option !== 'Tidak');
 const id = (path: string) => `pf-${path.replace(/\./g, '-')}`;
 const err = (path: string) => errors.value[path];
 
+/** The notices that only point at the red marks: they go once the last mark is fixed. */
+const FIX_HERE = 'Ada isian di langkah ini yang perlu diperbaiki.';
+const FIX_MARKED = 'Ada isian yang perlu diperbaiki. Lihat tanda merah.';
+
 function clear(path: string): void {
   touched.value = true;
   if (errors.value[path]) {
     const next = { ...errors.value };
     delete next[path];
     errors.value = next;
+    if (Object.keys(next).length === 0 && (notice.value === FIX_HERE || notice.value === FIX_MARKED)) notice.value = null;
   }
 }
 
@@ -514,9 +519,9 @@ async function forward(): Promise<void> {
     const earliest = Math.min(...Object.keys(found).map(stepOf));
     if (earliest < step.value) {
       step.value = earliest;
-      notice.value = 'Ada isian di langkah ini yang perlu diperbaiki.';
+      notice.value = FIX_HERE;
     } else {
-      notice.value = 'Ada isian yang perlu diperbaiki. Lihat tanda merah.';
+      notice.value = FIX_MARKED;
     }
     return showFirstError();
   }
@@ -561,7 +566,7 @@ async function send(token: string, retried = false): Promise<void> {
     errors.value = Object.fromEntries(Object.entries(result.errors).map(([path, messages]) => [path, messages[0] ?? 'Periksa isian ini']));
     const earliest = Math.min(...Object.keys(errors.value).map(stepOf).filter((index) => index >= 0), STEPS.length - 1);
     step.value = earliest;
-    notice.value = 'Ada isian yang perlu diperbaiki. Lihat tanda merah.';
+    notice.value = FIX_MARKED;
     return showFirstError();
   }
   if (result.code === 'ALREADY_REGISTERED') {
@@ -600,7 +605,7 @@ async function submit(): Promise<void> {
   if (Object.keys(found).length) {
     errors.value = found;
     step.value = Math.min(...Object.keys(found).map(stepOf).filter((index) => index >= 0));
-    notice.value = step.value === STEPS.length - 1 ? null : 'Ada isian yang perlu diperbaiki. Lihat tanda merah.';
+    notice.value = step.value === STEPS.length - 1 ? null : FIX_MARKED;
     return showFirstError();
   }
   errors.value = {};
