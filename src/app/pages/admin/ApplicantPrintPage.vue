@@ -4,12 +4,15 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import {
   applicationSections,
-  DOCUMENTS,
+  DOCUMENT_INFO,
+  DOCUMENT_KINDS,
   documentPath,
   LEVEL_NAME,
   ppdbRefusalText,
+  requestedDocuments,
   STATUS_LABEL,
   type Application,
+  type DocumentKind,
   type StoredDocument,
 } from '../../../features/ppdb/web';
 import { ImButton, ImEmpty, ImSpinner } from '../../../shared/ui';
@@ -84,11 +87,11 @@ function waitForImage(src: string): Promise<boolean> {
 
 async function prepare(current: Application): Promise<void> {
   preparing.value = true;
-  const order = DOCUMENTS[current.level].map((requirement) => requirement.kind);
+  const order: readonly DocumentKind[] = DOCUMENT_KINDS;
   const sent = [...current.documents].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   attachments.value = await Promise.all(
     sent.map(async (item: StoredDocument): Promise<Attachment> => {
-      const title = DOCUMENTS[current.level].find((requirement) => requirement.kind === item.kind)?.label ?? item.kind;
+      const title = DOCUMENT_INFO[current.level][item.kind].label;
       const url = documentPath(current.id, item.kind);
       try {
         if (item.type === 'application/pdf') return { key: item.kind, title, pages: await drawPdf(url), failed: false };
@@ -127,7 +130,7 @@ const registeredAt = computed(() =>
 const photo = computed(() => (application.value?.documents.some((item) => item.kind === 'foto' && item.type === 'image/jpeg') ? documentPath(application.value.id, 'foto') : null));
 const checklist = computed(() =>
   application.value
-    ? DOCUMENTS[application.value.level].map((requirement) => ({
+    ? requestedDocuments(application.value).map((requirement) => ({
         ...requirement,
         sent: application.value!.documents.some((item) => item.kind === requirement.kind),
       }))

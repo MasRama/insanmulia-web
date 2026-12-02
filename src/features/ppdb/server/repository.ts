@@ -11,6 +11,7 @@ import {
   type ApplicationStatus,
   type ApplicationSummary,
   type ApplicationValues,
+  type DocumentRequest,
   type Level,
   type PpdbSettings,
   type PpdbSettingsRecord,
@@ -29,6 +30,7 @@ interface ApplicationRow {
   phone: string;
   data: string;
   documents: string;
+  requested: string | null;
   status: ApplicationStatus;
   note: string;
   created_at: number;
@@ -47,6 +49,7 @@ function toApplication(row: ApplicationRow): Application {
     status: row.status,
     note: row.note,
     documents,
+    requested: row.requested === null ? null : (JSON.parse(row.requested) as DocumentRequest[]),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     revision: row.revision,
@@ -76,7 +79,7 @@ export function insertApplication(
   values: ApplicationValues,
   year: number,
   now: number,
-  stored: { id: string; documents: StoredDocument[] } = { id: randomUUID(), documents: [] },
+  stored: { id: string; documents: StoredDocument[]; requested?: DocumentRequest[] } = { id: randomUUID(), documents: [] },
 ): InsertResult {
   const database = getDatabase();
   return database.transaction((): InsertResult => {
@@ -100,6 +103,7 @@ export function insertApplication(
       phone: values.contact.phone,
       data: JSON.stringify(values),
       documents: JSON.stringify(stored.documents),
+      requested: stored.requested ? JSON.stringify(stored.requested) : null,
       status: 'baru',
       note: '',
       created_at: now,
@@ -108,8 +112,8 @@ export function insertApplication(
     };
     database
       .prepare(
-        `INSERT INTO ppdb_applications (id, code, level, year, sequence, group_name, name, nik, phone, data, documents, status, note, created_at, updated_at, revision)
-         VALUES (@id, @code, @level, @year, @sequence, @group_name, @name, @nik, @phone, @data, @documents, @status, @note, @created_at, @updated_at, @revision)`,
+        `INSERT INTO ppdb_applications (id, code, level, year, sequence, group_name, name, nik, phone, data, documents, requested, status, note, created_at, updated_at, revision)
+         VALUES (@id, @code, @level, @year, @sequence, @group_name, @name, @nik, @phone, @data, @documents, @requested, @status, @note, @created_at, @updated_at, @revision)`,
       )
       .run(row);
     return { status: 'created', application: toApplication(row) };

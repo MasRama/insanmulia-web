@@ -2,7 +2,7 @@
 import { ArrowLeft, MessageCircle } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { createPpdbFormClient, DOCUMENTS, phoneDisplay, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
+import { createPpdbFormClient, documentRequirements, phoneDisplay, schoolToday, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
 import PageHead from '../../site/components/PageHead.vue';
 import PpdbForm from '../../site/components/PpdbForm.vue';
 import { pageTitle, usePageText, usePortal, useTitle, whatsappLink } from '../../site/site';
@@ -32,8 +32,10 @@ const names = computed(() => SITE_PORTAL_NAMES[level.value]);
 const text = usePageText(() => level.value, usePortal(() => level.value));
 useTitle(() => pageTitle('yayasan', `Formulir PPDB ${names.value.short}`));
 const other = computed<Level>(() => (level.value === 'paud' ? 'sd' : 'paud'));
-const documents = computed(() => DOCUMENTS[level.value]);
 const settings = computed(() => form.value?.levels[level.value] ?? null);
+// What the form asks for today, as the committee set it; nothing to list until the settings arrive.
+const documents = computed(() => (settings.value ? documentRequirements(level.value, settings.value, schoolToday()) : []));
+const asksTransfer = computed(() => documents.value.some((item) => item.kind === 'transfer'));
 const open = computed(() => Boolean(form.value?.token && settings.value?.open));
 const anyOpen = computed(() => Boolean(form.value?.token));
 const contact = computed(() => {
@@ -64,7 +66,7 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
               </ul>
               <p v-if="text('daftar.prepNote')" class="dp-note">{{ text('daftar.prepNote') }}</p>
             </div>
-            <div v-if="settings?.payment.number" class="dp-card dp-pay">
+            <div v-if="asksTransfer && settings?.payment.number" class="dp-card dp-pay">
               <h2>{{ text('daftar.payTitle') }}</h2>
               <p>Transfer ke {{ settings.payment.bank }} <b class="num">{{ settings.payment.number }}</b> a.n. {{ settings.payment.holder }} sebelum mengisi, lalu unggah bukti transfernya di formulir. Rincian biaya ada di <RouterLink :to="announcement">pengumuman PPDB</RouterLink>.</p>
             </div>

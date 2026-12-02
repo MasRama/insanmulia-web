@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import type { AssetStorage } from '../../../shared/storage';
-import { DOCUMENT_MAX_BYTES, DOCUMENTS, type DocumentKind, type Level, type StoredDocument } from '../contract';
+import { DOCUMENT_MAX_BYTES, type DocumentKind, type DocumentRequirement, type StoredDocument } from '../contract';
 
 /** Where a registration's document lives in storage. Never under media/, so the public file route cannot reach it. */
 export function documentKey(applicationId: string, item: Pick<StoredDocument, 'kind' | 'type'>): string {
@@ -32,16 +32,16 @@ export interface PreparedDocument {
 export type PreparedDocuments = { ok: true; documents: PreparedDocument[] } | { ok: false; errors: Record<string, string[]> };
 
 /**
- * Checks the files sent with a registration against what its school asks
- * for: each required one present, each a photo or a PDF within the size
+ * Checks the files sent with a registration against what its form asks for
+ * (`documentRequirements`): each required one present, each a photo or a PDF within the size
  * limit. Photos come back upright, at most 2400 px, as JPEG without their
  * metadata (a phone photo carries where it was taken); PDFs are kept as
  * sent. Files the school does not ask for are ignored.
  */
-export async function prepareDocuments(level: Level, files: Partial<Record<DocumentKind, File>>): Promise<PreparedDocuments> {
+export async function prepareDocuments(requirements: readonly DocumentRequirement[], files: Partial<Record<DocumentKind, File>>): Promise<PreparedDocuments> {
   const errors: Record<string, string[]> = {};
   const documents: PreparedDocument[] = [];
-  for (const requirement of DOCUMENTS[level]) {
+  for (const requirement of requirements) {
     const path = `documents.${requirement.kind}`;
     const file = files[requirement.kind];
     if (!file || file.size === 0) {

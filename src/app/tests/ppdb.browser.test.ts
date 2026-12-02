@@ -357,6 +357,48 @@ describe('PPDB on the public site', () => {
     expect(container.querySelector('.pf-code b')?.textContent).toBe('PAUD-2027-0002');
   });
 
+  it('asks for the documents the committee chose, and no transfer proof in a free wave', async () => {
+    await configure((settings) => {
+      settings.levels.paud.open = true;
+      settings.levels.paud.payment = { bank: 'BRI', number: '0000 0000 0000', holder: 'Yayasan Contoh' };
+      settings.levels.paud.waves = [{ name: 'Gelombang 1', start: '2000-01-01', end: '', fees: [{ label: 'Pendaftaran', amount: 0 }, { label: 'Infaq', amount: 200_000 }] }];
+      settings.levels.paud.documents = { foto: 'off' };
+    });
+    await openTab('', '/ppdb/paud/daftar');
+    await until(() => container.querySelector('form.pf-form') !== null);
+    // Beside the form: what to have at hand, without the proof or the account to pay into.
+    const prep = container.querySelector('.dp-card')!.textContent;
+    expect(prep).toContain('Akta kelahiran (boleh menyusul)');
+    expect(prep).not.toContain('Bukti transfer');
+    expect(prep).not.toContain('Foto anak');
+    expect(container.querySelector('.dp-pay')).toBeNull();
+
+    pick('pf-group', 'TK A');
+    await next();
+    fillChild('Ahmad Contoh', '3507010101210001');
+    await next();
+    fillHome();
+    await next();
+    fillParents();
+    await next();
+    type('pf-contact-phone', '0812 3456 7890');
+    await next();
+    expect(container.querySelector('#pf-documents-transfer')).toBeNull();
+    expect(container.querySelector('#pf-documents-foto')).toBeNull();
+    expect(container.querySelector('.pf-pay')).toBeNull();
+    await upload('kk');
+    await next();
+    await send();
+    expect(text()).toContain('Pendaftaran terkirim.');
+    expect(getDatabase().prepare('SELECT documents IS NOT NULL AS sent, requested FROM ppdb_applications').get()).toEqual({
+      sent: 1,
+      requested: JSON.stringify([
+        { kind: 'kk', required: true },
+        { kind: 'akta', required: false },
+      ]),
+    });
+  });
+
   it('marks the NIK when that child already registered for the level', async () => {
     await configure((settings) => {
       settings.levels.sd.open = true;
@@ -452,6 +494,38 @@ describe('PPDB in the admin', () => {
     await settle();
     expect(getDatabase().prepare('SELECT note, revision FROM ppdb_applications WHERE id = ?').get(id)).toEqual({ note: 'Berkas lengkap.', revision: 3 });
     expect(text()).not.toContain('Catatan yang baru disimpan panitia lain');
+  });
+
+  it('sets which documents each school asks for, and the transfer proof per wave', async () => {
+    await configure((settings) => {
+      settings.levels.paud.waves = [{ name: 'Gelombang 1', start: '', end: '', fees: [{ label: 'Pendaftaran', amount: 0 }] }];
+    });
+    await openTab(committee.cookie, '/admin/ppdb/pengaturan');
+    await until(() => container.querySelector('form.pp') !== null);
+    const proof = () => container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Minta bukti transfer di Gelombang 1"]');
+    // Off by itself: registration in this wave is free.
+    expect(proof()?.getAttribute('aria-checked')).toBe('false');
+    expect(text()).toContain('Mati karena biaya pendaftarannya gratis.');
+    proof()!.click();
+    await settle();
+    expect(proof()?.getAttribute('aria-checked')).toBe('true');
+
+    const mode = (kind: string, value: string) => container.querySelector<HTMLInputElement>(`input[name="pd-paud-${kind}"][value="${value}"]`)!;
+    mode('akta', 'required').click();
+    await settle();
+    expect(mode('akta', 'required').closest('label')?.classList.contains('is-on')).toBe(true);
+    // A proof no wave asks for: its per-wave switch goes.
+    mode('transfer', 'off').click();
+    await settle();
+    expect(proof()).toBeNull();
+    mode('transfer', 'required').click();
+    await settle();
+
+    container.querySelector<HTMLFormElement>('form.pp')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await until(() => text().includes('Disimpan'));
+    const saved = JSON.parse((getDatabase().prepare('SELECT data FROM ppdb_settings').get() as { data: string }).data) as PpdbSettings;
+    expect(saved.levels.paud.documents).toEqual({ akta: 'required', transfer: 'required' });
+    expect(saved.levels.paud.waves[0]!.transferProof).toBe(true);
   });
 
   it('prints the biodata on A4 with the documents after it', async () => {
