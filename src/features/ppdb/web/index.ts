@@ -1,5 +1,6 @@
 /** PPDB's browser surface: the committee's client, the public form's client, and the form's choices and labels. */
 export { createPpdbClient, ppdbRefusalText, type ApplicationListQuery, type PpdbClient } from './client';
+export { fileSize, shrinkPhoto } from './documents';
 export { createPpdbFormClient, type PpdbFormClient, type SubmitResult } from './form';
 export {
   ACHIEVEMENT_KINDS,
@@ -13,6 +14,11 @@ export {
   dateLong,
   DISTANCE_LABEL,
   DISTANCES,
+  DOCUMENT_ACCEPT,
+  DOCUMENT_LABEL,
+  DOCUMENT_MAX_BYTES,
+  documentPath,
+  DOCUMENTS,
   EDUCATION,
   emptyPpdbSettings,
   GENDER_LABEL,
@@ -49,6 +55,8 @@ export type {
   ApplicationSummary,
   ApplicationSection,
   ApplicationValues,
+  DocumentKind,
+  DocumentRequirement,
   Level,
   LevelSettings,
   Parent,
@@ -57,5 +65,6 @@ export type {
   PpdbSettings,
   PpdbSettingsRecord,
   Receipt,
+  StoredDocument,
   Wave,
 } from '../contract';

@@ -2,7 +2,7 @@
 import { ArrowLeft, MessageCircle } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { createPpdbFormClient, phoneDisplay, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
+import { createPpdbFormClient, DOCUMENTS, phoneDisplay, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
 import PageHead from '../../site/components/PageHead.vue';
 import PpdbForm from '../../site/components/PpdbForm.vue';
 import { pageTitle, useTitle, whatsappLink } from '../../site/site';
@@ -30,6 +30,7 @@ onMounted(() => void refresh());
 const names = computed(() => SITE_PORTAL_NAMES[level.value]);
 useTitle(() => pageTitle('yayasan', `Formulir PPDB ${names.value.short}`));
 const other = computed<Level>(() => (level.value === 'paud' ? 'sd' : 'paud'));
+const documents = computed(() => DOCUMENTS[level.value]);
 const settings = computed(() => form.value?.levels[level.value] ?? null);
 const open = computed(() => Boolean(form.value?.token && settings.value?.open));
 const anyOpen = computed(() => Boolean(form.value?.token));
@@ -45,7 +46,7 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
     <PageHead
       :kicker="form?.academicYear ? `PPDB tahun ajaran ${form.academicYear}` : 'PPDB Insan Mulia'"
       :title="`Formulir pendaftaran ${names.short}.`"
-      intro="Isi sesuai Kartu Keluarga dan akta kelahiran anak. Enam langkah singkat, sekitar 15 menit."
+      intro="Isi sesuai Kartu Keluarga dan akta kelahiran anak, lalu unggah berkasnya dari HP. Sekitar 15 menit."
       :crumbs="[{ label: 'Beranda', to: { name: 'home' } }, { label: 'PPDB', to: announcement }]"
     />
 
@@ -56,15 +57,14 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
             <div class="dp-card">
               <h2>Siapkan dulu</h2>
               <ul>
-                <li>Kartu Keluarga: nomor KK, NIK anak, dan NIK orang tua</li>
-                <li>Akta kelahiran anak</li>
                 <li>Nomor HP orang tua yang aktif di WhatsApp</li>
-                <li v-if="level === 'sd'">NISN dan rapor, bila pindahan</li>
+                <li v-for="item in documents" :key="item.kind">{{ item.label }}<em v-if="!item.required"> (boleh menyusul)</em></li>
               </ul>
+              <p class="dp-note">Foto dengan HP sudah cukup, asal tulisannya terbaca. PDF juga bisa, paling besar 5 MB per berkas.</p>
             </div>
             <div v-if="settings?.payment.number" class="dp-card dp-pay">
               <h2>Biaya pendaftaran</h2>
-              <p>Transfer ke {{ settings.payment.bank }} <b class="num">{{ settings.payment.number }}</b> a.n. {{ settings.payment.holder }}, lalu kirim buktinya saat konfirmasi. Rincian biaya ada di <RouterLink :to="announcement">pengumuman PPDB</RouterLink>.</p>
+              <p>Transfer ke {{ settings.payment.bank }} <b class="num">{{ settings.payment.number }}</b> a.n. {{ settings.payment.holder }} sebelum mengisi, lalu unggah bukti transfernya di formulir. Rincian biaya ada di <RouterLink :to="announcement">pengumuman PPDB</RouterLink>.</p>
             </div>
             <a v-if="contact?.link" :href="contact.link" target="_blank" rel="noopener noreferrer" class="dp-ask">
               <MessageCircle :size="20" aria-hidden="true" />
@@ -105,6 +105,9 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${le
 .dp-card li:nth-child(2)::before { background: var(--im-sky); }
 .dp-card li:nth-child(3)::before { background: var(--im-lime); }
 .dp-card li:nth-child(4)::before { background: var(--im-sun); }
+.dp-card li:nth-child(5)::before { background: var(--im-plum); }
+.dp-card em { color: var(--im-mute); font-style: normal; font-weight: 600; }
+.dp-note { margin: 14px 0 0; color: var(--im-ink-2); font-size: 14px; line-height: 1.5; }
 .dp-pay { border: 0; background: var(--im-plum); color: #fff; }
 .dp-pay p { margin: 10px 0 0; color: rgba(255, 255, 255, .82); font-size: 15px; line-height: 1.55; }
 .dp-pay b { color: #fff; font-weight: 800; }

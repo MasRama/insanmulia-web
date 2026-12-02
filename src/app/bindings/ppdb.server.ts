@@ -5,7 +5,9 @@ import { declarePermissions, declareRoles, getCurrentUser, isAllowed, SESSION_CO
 import { createPpdbRoutes, PPDB_ACTIVITY, PPDB_PERMISSIONS, PPDB_ROUTE_POLICIES, ppdbAccess, readPpdbSettings, type PpdbServerHost } from '../../features/ppdb';
 import { readFeatureEnv } from '../../shared/config';
 import { createRateLimiter, declareRoutePolicies, type ActivityReporter } from '../../shared/security';
+import type { AssetStorage } from '../../shared/storage';
 import type { PpdbShareReader } from '../site-meta';
+import { mediaStorage } from './media.server';
 
 // Auth owns the permission rows; it writes ppdb.view and ppdb.manage at startup.
 declarePermissions('ppdb', PPDB_PERMISSIONS);
@@ -41,9 +43,11 @@ export function resetPpdbSubmitLimit(): void {
   submitLimiter.reset();
 }
 
-export function createPpdbServerHost(activity: ActivityReporter): PpdbServerHost {
+/** The families' documents sit in the same storage as the media, under ppdb/, which the public file route never serves. */
+export function createPpdbServerHost(activity: ActivityReporter, storage: AssetStorage = mediaStorage): PpdbServerHost {
   return {
     sessionCookieName: SESSION_COOKIE_NAME,
+    storage,
     resolveActor: (sessionToken) => {
       const user = getCurrentUser(sessionToken);
       return user ? { id: user.id } : undefined;

@@ -43,8 +43,8 @@ export const SITE_PAGES = [
   // One address per school, short enough to send in a WhatsApp message: the announcement, then its form.
   { key: 'ppdb-paud', path: 'ppdb/paud', label: 'PPDB PAUD Insan Mulia', description: 'Pendaftaran KB, TK A, dan TK B PAUD Insan Mulia Bululawang: biaya per gelombang, jadwal, dan formulir online.', portals: ['yayasan'] },
   { key: 'ppdb-sd', path: 'ppdb/sd', label: 'PPDB SDIT Insan Mulia', description: 'Pendaftaran kelas 1 dan pindahan SDIT Insan Mulia Bululawang: biaya per gelombang, jadwal, dan formulir online.', portals: ['yayasan'] },
-  { key: 'daftar-paud', path: 'ppdb/paud/daftar', label: 'Formulir PPDB PAUD Insan Mulia', description: 'Formulir pendaftaran online PAUD Insan Mulia Bululawang: isi data anak langsung dari HP.', portals: ['yayasan'] },
-  { key: 'daftar-sd', path: 'ppdb/sd/daftar', label: 'Formulir PPDB SDIT Insan Mulia', description: 'Formulir pendaftaran online SDIT Insan Mulia Bululawang: isi data anak langsung dari HP.', portals: ['yayasan'] },
+  { key: 'daftar-paud', path: 'ppdb/paud/daftar', label: 'Formulir PPDB PAUD Insan Mulia', description: 'Formulir pendaftaran online PAUD Insan Mulia Bululawang: isi data anak dan unggah berkas dari HP.', portals: ['yayasan'] },
+  { key: 'daftar-sd', path: 'ppdb/sd/daftar', label: 'Formulir PPDB SDIT Insan Mulia', description: 'Formulir pendaftaran online SDIT Insan Mulia Bululawang: isi data anak dan unggah berkas dari HP.', portals: ['yayasan'] },
 ] as const satisfies readonly SitePage[];
 
 export type SitePageKey = (typeof SITE_PAGES)[number]['key'];

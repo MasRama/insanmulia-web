@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { MessageCircle, Trash2 } from '@lucide/vue';
+import { ExternalLink, FileText, MessageCircle, Trash2 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthSession } from '../../../features/auth/web';
 import {
   applicationSections,
+  DOCUMENTS,
+  documentPath,
   LEVEL_LABEL,
   phoneDisplay,
   ppdbRefusalText,
@@ -108,6 +110,16 @@ const STATUS_OPTIONS = STATUSES.map((value) => ({ value, label: STATUS_LABEL[val
 const whatsapp = (phone: string) => `https://wa.me/${phone}`;
 // The first section heads the card with the level and status; the rest follow as their own cards.
 const sections = computed(() => (application.value ? applicationSections(application.value) : []));
+// What the school asks for, in its order, with what the family sent.
+const documents = computed(() => {
+  const current = application.value;
+  if (!current) return [];
+  return DOCUMENTS[current.level].map((requirement) => {
+    const sent = current.documents.find((item) => item.kind === requirement.kind);
+    return { ...requirement, sent, url: sent ? documentPath(current.id, requirement.kind) : null };
+  });
+});
+const missingRequired = computed(() => documents.value.filter((item) => item.required && !item.sent).length);
 </script>
 
 <template>
@@ -139,6 +151,24 @@ const sections = computed(() => (application.value ? applicationSections(applica
               <dd v-else class="apl-pre">{{ value }}</dd>
             </div>
           </dl>
+        </ImCard>
+        <ImCard title="Berkas" :description="missingRequired ? `${missingRequired} berkas wajib belum ada; minta lewat WhatsApp.` : 'Klik berkas untuk membukanya ukuran penuh.'">
+          <ul class="apl-docs">
+            <li v-for="item in documents" :key="item.kind">
+              <a v-if="item.url && item.sent?.type === 'image/jpeg'" :href="item.url" target="_blank" rel="noopener" class="apl-doc">
+                <img :src="item.url" :alt="item.label" loading="lazy" class="apl-doc-thumb" />
+                <span class="apl-doc-text"><b>{{ item.label }}</b><small>Foto · buka <ExternalLink :size="12" aria-hidden="true" /></small></span>
+              </a>
+              <a v-else-if="item.url" :href="item.url" target="_blank" rel="noopener" class="apl-doc">
+                <span class="apl-doc-thumb apl-doc-pdf" aria-hidden="true"><FileText :size="24" /></span>
+                <span class="apl-doc-text"><b>{{ item.label }}</b><small>PDF · buka <ExternalLink :size="12" aria-hidden="true" /></small></span>
+              </a>
+              <div v-else class="apl-doc" :class="{ 'apl-doc--missing': item.required }">
+                <span class="apl-doc-thumb apl-doc-none" aria-hidden="true">–</span>
+                <span class="apl-doc-text"><b>{{ item.label }}</b><small>{{ item.required ? 'Wajib, belum diunggah' : 'Belum diunggah (boleh menyusul)' }}</small></span>
+              </div>
+            </li>
+          </ul>
         </ImCard>
       </div>
 
@@ -188,6 +218,16 @@ const sections = computed(() => (application.value ? applicationSections(applica
 .apl-rows dd { margin: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; }
 .apl-pre { white-space: pre-line; }
 .apl-link { color: var(--im-sd-deep); text-decoration: underline; text-underline-offset: 3px; }
+.apl-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.apl-doc { display: flex; height: 100%; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--im-line); border-radius: var(--im-radius); color: var(--im-ink); }
+a.apl-doc:hover { border-color: var(--im-line-strong); background: var(--im-paper); }
+.apl-doc-thumb { display: grid; width: 64px; height: 64px; flex: none; place-items: center; border-radius: 10px; background: var(--im-paper); object-fit: cover; }
+.apl-doc-pdf { background: var(--im-ink); color: #fff; }
+.apl-doc-none { color: var(--im-mute); font-size: 20px; font-weight: 800; }
+.apl-doc-text { display: grid; min-width: 0; gap: 2px; }
+.apl-doc-text b { font-size: 14.5px; font-weight: 800; line-height: 1.3; }
+.apl-doc-text small { display: inline-flex; align-items: center; gap: 4px; color: var(--im-mute); font-size: 13px; font-weight: 600; }
+.apl-doc--missing .apl-doc-text small { color: var(--im-red); }
 .apl-form { display: grid; gap: 14px; }
 .apl-status { margin: 0 0 10px; }
 .apl-note { margin: 0 0 12px; white-space: pre-line; font-size: 15px; }

@@ -14,6 +14,7 @@ import {
   type Level,
   type PpdbSettings,
   type PpdbSettingsRecord,
+  type StoredDocument,
 } from '../contract';
 
 interface ApplicationRow {
@@ -27,6 +28,7 @@ interface ApplicationRow {
   nik: string;
   phone: string;
   data: string;
+  documents: string;
   status: ApplicationStatus;
   note: string;
   created_at: number;
@@ -36,7 +38,19 @@ interface ApplicationRow {
 
 function toApplication(row: ApplicationRow): Application {
   const values = JSON.parse(row.data) as ApplicationValues;
-  return { ...values, id: row.id, code: row.code, level: row.level, status: row.status, note: row.note, createdAt: row.created_at, updatedAt: row.updated_at, revision: row.revision };
+  const documents = JSON.parse(row.documents) as StoredDocument[];
+  return {
+    ...values,
+    id: row.id,
+    code: row.code,
+    level: row.level,
+    status: row.status,
+    note: row.note,
+    documents,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    revision: row.revision,
+  };
 }
 
 function toSummary(row: ApplicationRow): ApplicationSummary {
@@ -45,18 +59,28 @@ function toSummary(row: ApplicationRow): ApplicationSummary {
 
 export type InsertResult = { status: 'created'; application: Application } | { status: 'duplicate' };
 
+/** Whether a child (by NIK) already has a registration for a level in a season. */
+export function isRegistered(level: Level, year: number, nik: string): boolean {
+  return Boolean(getDatabase().prepare('SELECT 1 FROM ppdb_applications WHERE level = ? AND year = ? AND nik = ?').get(level, year, nik));
+}
+
 /**
  * Saves a registration with the next number for its level and season, for
  * example PAUD-2026-0007. A second registration of the same NIK to the same
  * level in the same season is refused rather than numbered again. Numbers
  * only ever go up: a deleted registration's number is never handed out
- * again, so a family's receipt always points at their own child.
+ * again, so a family's receipt always points at their own child. The id is
+ * chosen by the caller, who has already stored the documents under it.
  */
-export function insertApplication(values: ApplicationValues, year: number, now: number): InsertResult {
+export function insertApplication(
+  values: ApplicationValues,
+  year: number,
+  now: number,
+  stored: { id: string; documents: StoredDocument[] } = { id: randomUUID(), documents: [] },
+): InsertResult {
   const database = getDatabase();
   return database.transaction((): InsertResult => {
-    const taken = database.prepare('SELECT 1 FROM ppdb_applications WHERE level = ? AND year = ? AND nik = ?').get(values.level, year, values.student.nik);
-    if (taken) return { status: 'duplicate' };
+    if (isRegistered(values.level, year, values.student.nik)) return { status: 'duplicate' };
     const { next } = database
       .prepare(
         `INSERT INTO ppdb_sequences (level, year, last) VALUES (?, ?, 1)
@@ -65,7 +89,7 @@ export function insertApplication(values: ApplicationValues, year: number, now: 
       )
       .get(values.level, year) as { next: number };
     const row: ApplicationRow = {
-      id: randomUUID(),
+      id: stored.id,
       code: `${LEVEL_LABEL[values.level]}-${year}-${String(next).padStart(4, '0')}`,
       level: values.level,
       year,
@@ -75,6 +99,7 @@ export function insertApplication(values: ApplicationValues, year: number, now: 
       nik: values.student.nik,
       phone: values.contact.phone,
       data: JSON.stringify(values),
+      documents: JSON.stringify(stored.documents),
       status: 'baru',
       note: '',
       created_at: now,
@@ -83,8 +108,8 @@ export function insertApplication(values: ApplicationValues, year: number, now: 
     };
     database
       .prepare(
-        `INSERT INTO ppdb_applications (id, code, level, year, sequence, group_name, name, nik, phone, data, status, note, created_at, updated_at, revision)
-         VALUES (@id, @code, @level, @year, @sequence, @group_name, @name, @nik, @phone, @data, @status, @note, @created_at, @updated_at, @revision)`,
+        `INSERT INTO ppdb_applications (id, code, level, year, sequence, group_name, name, nik, phone, data, documents, status, note, created_at, updated_at, revision)
+         VALUES (@id, @code, @level, @year, @sequence, @group_name, @name, @nik, @phone, @data, @documents, @status, @note, @created_at, @updated_at, @revision)`,
       )
       .run(row);
     return { status: 'created', application: toApplication(row) };

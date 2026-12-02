@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, LoaderCircle, MessageCircle, Plus, Users, X } from '@lucide/vue';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, FileText, LoaderCircle, MessageCircle, Plus, Upload, Users, X } from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue';
 import {
   ACHIEVEMENT_KINDS,
@@ -10,7 +10,11 @@ import {
   CITIZENSHIPS,
   DISTANCE_LABEL,
   DISTANCES,
+  DOCUMENT_ACCEPT,
+  DOCUMENT_MAX_BYTES,
+  DOCUMENTS,
   EDUCATION,
+  fileSize,
   GENDER_LABEL,
   GENDERS,
   GROUP_HINT,
@@ -25,11 +29,13 @@ import {
   RELIGIONS,
   RESIDENCES,
   SCHOLARSHIP_KINDS,
+  shrinkPhoto,
   SPECIAL_NEEDS,
   TRANSPORTS,
   WELFARE_KINDS,
   type ApplicationInput,
   type ApplicationValues,
+  type DocumentKind,
   type Level,
   type PpdbForm,
   type PpdbFormClient,
@@ -38,12 +44,13 @@ import {
 import { whatsappLink } from '../site';
 
 /**
- * The online registration, step by step in the order of the Dapodik student
- * form (F-PD): registration, the child, where the family lives, parents and
- * guardian, contact and the optional extras, then a last look before
- * sending. Each step is checked with the server's own rules before moving
- * on; a refused send keeps everything typed. The draft survives a reload of
- * the tab, and is cleared once sent.
+ * One school's online registration, step by step in the order of the
+ * Dapodik student form (F-PD): registration, the child, where the family
+ * lives, parents and guardian, contact and the optional extras, the
+ * documents the school asks for, then a last look before sending. Each step
+ * is checked with the server's own rules before moving on; a refused send
+ * keeps everything typed and picked. The typed draft survives a reload of
+ * the tab (picked files cannot be kept), and is cleared once sent.
  */
 const props = defineProps<{
   level: Level;
@@ -114,6 +121,7 @@ const STEPS = [
   { title: 'Tempat tinggal', keys: ['address'] },
   { title: 'Orang tua', keys: ['father', 'mother', 'guardian'] },
   { title: 'Kontak', keys: ['contact', 'achievements', 'scholarships', 'welfare'] },
+  { title: 'Berkas', keys: ['documents'] },
   { title: 'Kirim', keys: ['agreement'] },
 ] as const;
 const step = ref(0);
@@ -347,6 +355,88 @@ function clear(path: string): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Documents
+
+interface Picked {
+  file: File;
+  /** An object URL for photos; null for PDFs. */
+  preview: string | null;
+}
+const DOCUMENT_STEP = STEPS.findIndex((item) => item.title === 'Berkas');
+const requirements = computed(() => DOCUMENTS[values.level as Level]);
+const picked = reactive<Partial<Record<DocumentKind, Picked>>>({});
+const preparing = reactive<Partial<Record<DocumentKind, boolean>>>({});
+const isPdf = (file: File) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+function drop(kind: DocumentKind): void {
+  const current = picked[kind];
+  if (current?.preview) URL.revokeObjectURL(current.preview);
+  delete picked[kind];
+}
+
+async function choose(kind: DocumentKind, event: Event): Promise<void> {
+  const field = event.target as HTMLInputElement;
+  const chosen = field.files?.[0];
+  // The same file picked again after Hapus must fire change once more.
+  field.value = '';
+  if (!chosen) return;
+  touched.value = true;
+  clear(`documents.${kind}`);
+  preparing[kind] = true;
+  try {
+    const file = isPdf(chosen) ? chosen : await shrinkPhoto(chosen);
+    const problem = documentProblem(file);
+    if (problem) {
+      errors.value = { ...errors.value, [`documents.${kind}`]: problem };
+      return;
+    }
+    drop(kind);
+    picked[kind] = { file, preview: isPdf(file) ? null : URL.createObjectURL(file) };
+  } finally {
+    preparing[kind] = false;
+  }
+}
+
+function documentProblem(file: File): string | null {
+  if (!isPdf(file) && !/^image\/(jpeg|png|webp)$/.test(file.type)) return 'Kirim foto (JPG atau PNG) atau file PDF';
+  if (file.size > DOCUMENT_MAX_BYTES) return `Ukuran file paling besar ${DOCUMENT_MAX_BYTES / 1024 / 1024} MB; ${isPdf(file) ? 'kecilkan PDF-nya atau kirim foto' : 'pilih foto lain'}.`;
+  return null;
+}
+
+/** What is missing or wrong in the documents, keyed like the server's messages. */
+function documentIssues(): Record<string, string> {
+  const found: Record<string, string> = {};
+  for (const requirement of requirements.value) {
+    const item = picked[requirement.kind];
+    if (!item) {
+      if (requirement.required) found[`documents.${requirement.kind}`] = 'Berkas ini wajib diunggah';
+      continue;
+    }
+    const problem = documentProblem(item.file);
+    if (problem) found[`documents.${requirement.kind}`] = problem;
+  }
+  return found;
+}
+
+const pickedList = computed(() => requirements.value.filter((requirement) => picked[requirement.kind]));
+const pickedBytes = computed(() => pickedList.value.reduce((sum, requirement) => sum + (picked[requirement.kind]?.file.size ?? 0), 0));
+const levelPayment = computed(() => {
+  const own = props.form.levels[values.level as Level]?.payment;
+  return own?.number ? own : null;
+});
+const accountCopied = ref(false);
+async function copyAccount(): Promise<void> {
+  if (!levelPayment.value) return;
+  try {
+    await navigator.clipboard.writeText(levelPayment.value.number.replace(/\s/g, ''));
+    accountCopied.value = true;
+    setTimeout(() => (accountCopied.value = false), 2000);
+  } catch {
+    // Without clipboard access the number stays on screen to copy by hand.
+  }
+}
+
 watch(
   () => props.level,
   (level) => {
@@ -418,7 +508,7 @@ async function goTo(next: number): Promise<void> {
 }
 
 async function forward(): Promise<void> {
-  const found = checkSteps(step.value);
+  const found = { ...checkSteps(step.value), ...(step.value >= DOCUMENT_STEP ? documentIssues() : {}) };
   if (Object.keys(found).length) {
     errors.value = found;
     const earliest = Math.min(...Object.keys(found).map(stepOf));
@@ -441,6 +531,7 @@ const review = computed(() => {
   return parsed.success ? applicationSections(parsed.data as unknown as ApplicationValues) : [];
 });
 const SECTION_STEP: Record<string, number> = { Pendaftaran: 0, 'Data pribadi': 1, 'Data periodik': 1, 'Tempat tinggal': 2, 'Ayah kandung': 3, 'Ibu kandung': 3, Wali: 3, Kontak: 4, Prestasi: 4, Beasiswa: 4, Kesejahteraan: 4 };
+const documentsToSend = () => Object.fromEntries(Object.entries(picked).map(([kind, item]) => [kind, item.file])) as Partial<Record<DocumentKind, File>>;
 
 // ---------------------------------------------------------------------------
 // Sending
@@ -448,11 +539,12 @@ const SECTION_STEP: Record<string, number> = { Pendaftaran: 0, 'Data pribadi': 1
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function send(token: string, retried = false): Promise<void> {
-  const result = await props.client.submit({ ...input(), token });
+  const result = await props.client.submit({ ...input(), token }, documentsToSend());
   if (result.ok) {
     receipt.value = result.receipt;
     touched.value = false;
     forgetDraft();
+    for (const kind of Object.keys(picked) as DocumentKind[]) drop(kind);
     await nextTick();
     root.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     return;
@@ -483,6 +575,11 @@ async function send(token: string, retried = false): Promise<void> {
     notice.value = 'Pendaftaran online baru saja ditutup panitia. Hubungi panitia lewat WhatsApp.';
     return;
   }
+  if (result.code === 'PAYLOAD_TOO_LARGE') {
+    step.value = DOCUMENT_STEP;
+    notice.value = 'Berkas yang diunggah terlalu besar. Ganti PDF yang besar dengan foto, lalu kirim lagi.';
+    return;
+  }
   if (result.status === 429) {
     notice.value = 'Terlalu banyak pendaftaran dari jaringan ini dalam satu jam. Coba lagi nanti, atau hubungi panitia.';
     return;
@@ -499,7 +596,7 @@ async function send(token: string, retried = false): Promise<void> {
 async function submit(): Promise<void> {
   if (sending.value) return;
   notice.value = null;
-  const found = issuesOf(input(), STEPS.flatMap((item) => item.keys));
+  const found = { ...issuesOf(input(), STEPS.flatMap((item) => item.keys)), ...documentIssues() };
   if (Object.keys(found).length) {
     errors.value = found;
     step.value = Math.min(...Object.keys(found).map(stepOf).filter((index) => index >= 0));
@@ -525,6 +622,8 @@ async function again(): Promise<void> {
   values.achievements = [];
   values.scholarships = [];
   values.agreement = false;
+  // The family's KK and transfer proof are not this child's: each registration sends its own.
+  for (const kind of Object.keys(picked) as DocumentKind[]) drop(kind);
   receipt.value = null;
   errors.value = {};
   notice.value = null;
@@ -552,10 +651,6 @@ async function copyCode(): Promise<void> {
 const registeredAt = computed(() =>
   receipt.value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(receipt.value.createdAt) + ' WIB' : '',
 );
-const payment = computed(() => {
-  const own = receipt.value ? props.form.levels[receipt.value.level].payment : null;
-  return own?.number ? own : null;
-});
 const confirmLink = computed(() => {
   const done = receipt.value;
   if (!done?.confirm) return null;
@@ -565,7 +660,7 @@ const confirmLink = computed(() => {
     `Nama anak: ${done.name}`,
     `Jenjang: ${LEVEL_NAME[done.level]} (${done.group})`,
   ];
-  if (payment.value) lines.push('Berikut saya lampirkan bukti transfer biaya pendaftaran.');
+  lines.push('Berkas dan bukti transfer sudah saya unggah di formulir.');
   return whatsappLink(done.confirm.phone, lines.join('\n'));
 });
 
@@ -619,6 +714,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', beforeUnload);
   clearTimeout(saveTimer);
+  for (const kind of Object.keys(picked) as DocumentKind[]) drop(kind);
 });
 
 const levelName = computed(() => LEVEL_NAME[values.level as Level]);
@@ -638,18 +734,18 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
       <p class="pf-keep">Simpan atau screenshot nomor ini. Panitia memakainya untuk mencari data pendaftaran.</p>
 
       <ol class="pf-todo">
-        <li v-if="payment">
+        <li v-if="receipt.confirm">
           <span class="pf-todo-n">1</span>
           <div>
-            <b>Transfer biaya pendaftaran</b>
-            <p>Ke {{ payment.bank }} <span class="num pf-strong">{{ payment.number }}</span> a.n. {{ payment.holder }}. Jumlahnya sesuai gelombang yang sedang berjalan.</p>
+            <b>Konfirmasi ke panitia</b>
+            <p>Kirim nomor pendaftaran lewat WhatsApp ke {{ receipt.confirm.name }} (<span class="num">{{ phoneDisplay(receipt.confirm.phone) }}</span>). Berkas dan bukti transfer sudah ikut terkirim.</p>
           </div>
         </li>
-        <li v-if="receipt.confirm">
-          <span class="pf-todo-n">{{ payment ? 2 : 1 }}</span>
+        <li>
+          <span class="pf-todo-n">{{ receipt.confirm ? 2 : 1 }}</span>
           <div>
-            <b>Konfirmasi ke panitia</b>
-            <p>Kirim nomor pendaftaran{{ payment ? ' dan bukti transfer' : '' }} lewat WhatsApp ke {{ receipt.confirm.name }} ({{ phoneDisplay(receipt.confirm.phone) }}).</p>
+            <b>Tunggu kabar dari panitia</b>
+            <p>Panitia memeriksa data dan berkas, lalu menghubungi Anda lewat nomor WhatsApp yang diisi.</p>
           </div>
         </li>
       </ol>
@@ -775,6 +871,58 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
         <span>Semuanya boleh dilewati.</span>
       </div>
 
+      <template v-if="step === DOCUMENT_STEP">
+        <fieldset class="pf-part">
+          <legend>Unggah berkas</legend>
+          <p class="pf-note">Foto dengan kamera HP sudah cukup, asal seluruh lembar masuk dan tulisannya terbaca. Bisa juga file PDF, paling besar 5 MB per berkas.</p>
+          <div v-if="levelPayment" class="pf-pay">
+            <div>
+              <span class="pf-pay-k">Biaya pendaftaran ditransfer ke {{ levelPayment.bank }}</span>
+              <b class="num">{{ levelPayment.number }}</b>
+              <span class="pf-pay-holder">a.n. {{ levelPayment.holder }}</span>
+            </div>
+            <button type="button" class="pf-copy" @click="copyAccount"><component :is="accountCopied ? Check : Copy" :size="16" aria-hidden="true" />{{ accountCopied ? 'Tersalin' : 'Salin nomor' }}</button>
+          </div>
+          <div class="pf-docs">
+            <div v-for="requirement in requirements" :key="requirement.kind" class="pf-doc" :class="{ 'is-bad': err(`documents.${requirement.kind}`), 'is-set': picked[requirement.kind] }">
+              <div class="pf-doc-head">
+                <b :id="id(`documents.${requirement.kind}-label`)">{{ requirement.label }}</b>
+                <span class="pf-doc-tag" :class="{ 'pf-doc-tag--must': requirement.required }">{{ requirement.required ? 'Wajib' : 'Boleh menyusul' }}</span>
+              </div>
+              <p class="pf-doc-hint">{{ requirement.hint }}</p>
+              <div v-if="picked[requirement.kind]" class="pf-doc-file">
+                <img v-if="picked[requirement.kind]!.preview" :src="picked[requirement.kind]!.preview!" :alt="`Pratinjau ${requirement.label.toLowerCase()}`" class="pf-doc-thumb" />
+                <span v-else class="pf-doc-pdf" aria-hidden="true"><FileText :size="26" /><small>PDF</small></span>
+                <span class="pf-doc-meta"><b>{{ picked[requirement.kind]!.file.name }}</b><small>{{ fileSize(picked[requirement.kind]!.file.size) }}</small></span>
+                <span class="pf-doc-actions">
+                  <label class="pf-doc-btn">
+                    Ganti
+                    <input type="file" :accept="DOCUMENT_ACCEPT" class="pf-doc-input" @change="choose(requirement.kind, $event)" />
+                  </label>
+                  <button type="button" class="pf-doc-btn pf-doc-btn--drop" :aria-label="`Hapus ${requirement.label.toLowerCase()}`" @click="drop(requirement.kind)"><X :size="16" aria-hidden="true" /></button>
+                </span>
+              </div>
+              <label v-else class="pf-doc-pick" :class="{ 'is-busy': preparing[requirement.kind] }">
+                <LoaderCircle v-if="preparing[requirement.kind]" :size="22" class="pf-spin" aria-hidden="true" />
+                <Upload v-else :size="22" aria-hidden="true" />
+                <span>{{ preparing[requirement.kind] ? 'Menyiapkan…' : 'Pilih foto atau PDF' }}</span>
+                <input
+                  :id="id(`documents.${requirement.kind}`)"
+                  type="file"
+                  :accept="DOCUMENT_ACCEPT"
+                  class="pf-doc-input"
+                  :aria-labelledby="id(`documents.${requirement.kind}-label`)"
+                  :aria-invalid="Boolean(err(`documents.${requirement.kind}`))"
+                  :disabled="preparing[requirement.kind]"
+                  @change="choose(requirement.kind, $event)"
+                />
+              </label>
+              <small v-if="err(`documents.${requirement.kind}`)" class="pf-error">{{ err(`documents.${requirement.kind}`) }}</small>
+            </div>
+          </div>
+        </fieldset>
+      </template>
+
       <template v-if="step === STEPS.length - 1">
         <div class="pf-part pf-review">
           <h3 class="pf-review-title">Periksa sekali lagi</h3>
@@ -787,6 +935,20 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
             <dl>
               <div v-for="[label, value] in section.rows" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
             </dl>
+          </section>
+          <section class="pf-sum">
+            <header>
+              <h4>Berkas</h4>
+              <button type="button" class="pf-edit" @click="goTo(DOCUMENT_STEP)">Ubah</button>
+            </header>
+            <ul class="pf-sum-docs">
+              <li v-for="requirement in requirements" :key="requirement.kind" :class="{ 'is-missing': !picked[requirement.kind] }">
+                <Check v-if="picked[requirement.kind]" :size="16" :stroke-width="3" aria-hidden="true" />
+                <X v-else :size="16" :stroke-width="3" aria-hidden="true" />
+                <span>{{ requirement.label }}<small v-if="!picked[requirement.kind]"> · belum diunggah</small></span>
+              </li>
+            </ul>
+            <p v-if="pickedList.length" class="pf-sum-size">{{ pickedList.length }} berkas, {{ fileSize(pickedBytes) }} ikut terkirim.</p>
           </section>
           <label class="pf-agree" :class="{ 'is-bad': err('agreement') }">
             <input :id="id('agreement')" type="checkbox" :checked="values.agreement" @change="set('agreement', ($event.target as HTMLInputElement).checked)" />
@@ -806,7 +968,7 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
         <button v-if="step < STEPS.length - 1" type="submit" class="s-btn s-btn--acc pf-next-btn">Lanjut <ArrowRight :size="18" aria-hidden="true" /></button>
         <button v-else type="submit" class="s-btn s-btn--acc pf-next-btn" :disabled="sending">
           <LoaderCircle v-if="sending" :size="18" class="pf-spin" aria-hidden="true" />
-          {{ sending ? 'Mengirim…' : 'Kirim pendaftaran' }}
+          {{ sending ? (pickedList.length ? 'Mengirim data dan berkas…' : 'Mengirim…') : 'Kirim pendaftaran' }}
         </button>
       </div>
     </form>
@@ -818,7 +980,7 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 .pf-form { display: grid; gap: 16px; }
 
 .pf-steps { padding: 18px 20px; border: 1px solid var(--im-line); border-radius: 22px; background: #fff; }
-.pf-steps ol { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pf-steps ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .pf-stepper { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 8px; padding: 4px 2px; color: var(--im-mute); font-size: 13px; font-weight: 700; text-align: center; }
 .pf-stepper:disabled { cursor: default; }
 .pf-stepper-n { display: grid; width: 34px; height: 34px; place-items: center; border: 1.5px solid var(--im-line-strong); border-radius: 11px; background: #fff; color: var(--im-mute); font-family: var(--im-display); font-size: 16px; font-weight: 800; }
@@ -856,6 +1018,40 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 .pf-hint { color: var(--im-mute); font-size: 13px; }
 .pf-error { color: var(--im-red); font-size: 13px; font-weight: 700; }
 
+.pf-pay { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; margin-bottom: 18px; padding: 20px 22px; border-radius: 18px; background: var(--im-plum); color: #fff; }
+.pf-pay > div { display: grid; min-width: 0; gap: 2px; }
+.pf-pay-k { color: var(--im-sun); font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.pf-pay b { font-family: var(--im-display); font-size: 26px; font-weight: 800; letter-spacing: .02em; overflow-wrap: anywhere; }
+.pf-pay-holder { color: rgba(255, 255, 255, .78); font-size: 14.5px; font-weight: 600; }
+.pf-pay .pf-copy { margin-left: 0; }
+
+.pf-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.pf-doc { display: flex; min-width: 0; flex-direction: column; gap: 8px; padding: 18px; border: 1.5px solid var(--im-line); border-radius: 18px; }
+.pf-doc.is-set { border-color: var(--acc); }
+.pf-doc.is-bad { border-color: var(--im-red); }
+.pf-doc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pf-doc-head b { font-size: 16px; font-weight: 800; line-height: 1.3; }
+.pf-doc-tag { flex: none; padding: 3px 8px; border-radius: 7px; background: var(--im-paper-2); color: var(--im-ink-2); font-size: 12px; font-weight: 800; }
+.pf-doc-tag--must { background: var(--im-ink); color: #fff; }
+.pf-doc-hint { margin: 0; color: var(--im-mute); font-size: 13.5px; line-height: 1.45; }
+.pf-doc-pick { position: relative; display: flex; min-height: 64px; align-items: center; justify-content: center; gap: 10px; margin-top: auto; padding: 12px 16px; border: 1.5px dashed var(--im-line-strong); border-radius: 14px; background: var(--im-paper); color: var(--im-ink); font-size: 15px; font-weight: 800; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.pf-doc-pick:hover { border-color: var(--acc); }
+.pf-doc-pick:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--acc-soft); }
+.pf-doc-pick.is-busy { cursor: progress; }
+.pf-doc-pick svg { color: var(--acc); }
+.pf-doc-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.pf-doc-file { display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 10px; border-radius: 14px; background: var(--im-paper); }
+.pf-doc-thumb { width: 56px; height: 56px; flex: none; border-radius: 10px; background: #fff; object-fit: cover; }
+.pf-doc-pdf { display: grid; width: 56px; height: 56px; flex: none; place-content: center; justify-items: center; border-radius: 10px; background: var(--im-ink); color: #fff; }
+.pf-doc-pdf small { font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.pf-doc-meta { display: grid; min-width: 0; flex: 1; }
+.pf-doc-meta b { overflow: hidden; font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.pf-doc-meta small { color: var(--im-mute); font-size: 12.5px; font-weight: 600; }
+.pf-doc-actions { display: flex; flex: none; gap: 6px; }
+.pf-doc-btn { position: relative; display: inline-grid; height: 38px; min-width: 38px; place-items: center; padding: 0 12px; border: 1.5px solid var(--im-line-strong); border-radius: 11px; background: #fff; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.pf-doc-btn:hover, .pf-doc-btn:focus-within { border-color: var(--acc); }
+.pf-doc-btn--drop { padding: 0; color: var(--im-mute); }
+.pf-doc-btn--drop:hover { border-color: var(--im-red); background: var(--im-red-soft); color: var(--im-red); }
 
 .pf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; outline: none; }
 .pf-tile { position: relative; }
@@ -899,6 +1095,13 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 .pf-sum dl div { min-width: 0; }
 .pf-sum dt { color: var(--im-mute); font-size: 13px; font-weight: 600; }
 .pf-sum dd { margin: 2px 0 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.pf-sum-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; margin: 12px 0 0; padding: 0; list-style: none; }
+.pf-sum-docs li { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; font-weight: 700; }
+.pf-sum-docs svg { flex: none; margin-top: 3px; color: var(--acc); }
+.pf-sum-docs .is-missing { color: var(--im-mute); }
+.pf-sum-docs .is-missing svg { color: var(--im-mute); }
+.pf-sum-docs small { font-size: 13px; font-weight: 600; }
+.pf-sum-size { margin: 10px 0 0; color: var(--im-mute); font-size: 13.5px; }
 .pf-agree { display: flex; align-items: flex-start; gap: 12px; margin-top: 26px; padding: 18px; border-radius: 16px; background: var(--im-paper); font-size: 15px; font-weight: 600; line-height: 1.5; cursor: pointer; }
 .pf-agree input { margin-top: 2px; }
 .pf-agree.is-bad { box-shadow: inset 0 0 0 1.5px var(--im-red); }
@@ -947,6 +1150,10 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
   .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .pf-field { grid-column: 1 / -1; }
   .pf-short { grid-column: span 1; }
+  .pf-docs, .pf-sum-docs { grid-template-columns: minmax(0, 1fr); }
+  .pf-doc { padding: 16px; }
+  .pf-pay { padding: 18px; }
+  .pf-pay b { font-size: 22px; }
   .pf-sum dl { grid-template-columns: minmax(0, 1fr); }
   .pf-nav { position: sticky; bottom: calc(10px + var(--im-safe-bottom)); z-index: 5; padding: 10px; border: 1px solid var(--im-line); border-radius: 18px; background: #fff; box-shadow: var(--im-shadow-pop); }
   .pf-next-btn { min-width: 0; flex: 1; }
