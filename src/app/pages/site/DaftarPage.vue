@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, MessageCircle } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { RouterLink } from 'vue-router';
 import { createPpdbFormClient, phoneDisplay, type Level, type PpdbForm as PpdbFormState } from '../../../features/ppdb/web';
 import PageHead from '../../site/components/PageHead.vue';
 import PpdbForm from '../../site/components/PpdbForm.vue';
@@ -9,12 +9,13 @@ import { pageTitle, useTitle, whatsappLink } from '../../site/site';
 import { siteRouteName, SITE_PORTAL_NAMES } from '../../site-map';
 
 /**
- * The online registration form, its school in `?jenjang=`. Beside it, what
- * to have at hand; when the school is not taking registrations, who to ask.
+ * One school's online registration form, at its own address
+ * (/ppdb/paud/daftar, /ppdb/sd/daftar) so a link opens straight onto it.
+ * Beside it, what to have at hand; when the school is not taking
+ * registrations, who to ask.
  */
-const route = useRoute();
-const router = useRouter();
-useTitle(() => pageTitle('yayasan', 'Formulir PPDB'));
+const props = defineProps<{ level: Level }>();
+const level = computed(() => props.level);
 
 const client = createPpdbFormClient();
 // undefined while opening, null when the form could not be reached.
@@ -26,13 +27,9 @@ async function refresh(): Promise<PpdbFormState | null> {
 }
 onMounted(() => void refresh());
 
-const asked = computed<Level | null>(() => (route.query.jenjang === 'sd' || route.query.jenjang === 'paud' ? route.query.jenjang : null));
-const level = computed<Level>(() => asked.value ?? (form.value && !form.value.levels.paud.open && form.value.levels.sd.open ? 'sd' : 'paud'));
-function pick(next: Level) {
-  if (next !== asked.value) void router.replace({ query: { ...route.query, jenjang: next } });
-}
-
 const names = computed(() => SITE_PORTAL_NAMES[level.value]);
+useTitle(() => pageTitle('yayasan', `Formulir PPDB ${names.value.short}`));
+const other = computed<Level>(() => (level.value === 'paud' ? 'sd' : 'paud'));
 const settings = computed(() => form.value?.levels[level.value] ?? null);
 const open = computed(() => Boolean(form.value?.token && settings.value?.open));
 const anyOpen = computed(() => Boolean(form.value?.token));
@@ -40,7 +37,7 @@ const contact = computed(() => {
   const first = settings.value?.contacts[0];
   return first ? { ...first, display: phoneDisplay(first.phone), link: whatsappLink(first.phone, `Assalamualaikum, saya ingin bertanya tentang PPDB ${names.value.name}.`) } : null;
 });
-const announcement = computed(() => ({ name: siteRouteName('yayasan', 'ppdb'), query: { jenjang: level.value } }));
+const announcement = computed(() => ({ name: siteRouteName('yayasan', `ppdb-${level.value}`) }));
 </script>
 
 <template>
@@ -81,12 +78,12 @@ const announcement = computed(() => ({ name: siteRouteName('yayasan', 'ppdb'), q
               <b>Formulir belum bisa dibuka.</b>
               <span>Periksa sambungan internet, lalu muat ulang halaman ini.</span>
             </div>
-            <PpdbForm v-else-if="open" :level="level" :form="form" :client="client" :refresh="refresh" @level="pick" />
+            <PpdbForm v-else-if="open" :level="level" :form="form" :client="client" :refresh="refresh" />
             <div v-else class="s-empty dp-closed">
               <b>Pendaftaran online {{ names.short }} sedang ditutup.</b>
               <span>{{ anyOpen ? 'Jenjang lain masih menerima pendaftaran.' : 'Jadwal pendaftaran diumumkan di halaman PPDB.' }} Untuk pertanyaan, hubungi panitia.</span>
               <div class="dp-closed-actions">
-                <button v-if="anyOpen" type="button" class="s-btn s-btn--acc s-btn--sm" @click="pick(level === 'paud' ? 'sd' : 'paud')">Daftar ke {{ SITE_PORTAL_NAMES[level === 'paud' ? 'sd' : 'paud'].short }}</button>
+                <RouterLink v-if="anyOpen" :to="{ name: siteRouteName('yayasan', `daftar-${other}`) }" class="s-btn s-btn--acc s-btn--sm">Daftar ke {{ SITE_PORTAL_NAMES[other].short }}</RouterLink>
                 <RouterLink :to="announcement" class="s-btn s-btn--line s-btn--sm"><ArrowLeft :size="16" aria-hidden="true" /> Pengumuman PPDB</RouterLink>
               </div>
             </div>

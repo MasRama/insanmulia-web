@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ExternalLink, Plus, X } from '@lucide/vue';
+import { ExternalLink, MessageCircle, Plus, X } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, toRaw } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { emptyPpdbSettings, LEVEL_NAME, LEVELS, ppdbRefusalText, rupiah, type Level, type PpdbSettings, type PpdbSettingsRecord } from '../../../features/ppdb/web';
-import { ImButton, ImCard, ImDialog, ImField, ImNotice, ImPage, ImSpinner, ImSwitch, dateTimeShort, showToast } from '../../../shared/ui';
+import { ImButton, ImCard, ImCopy, ImDialog, ImField, ImNotice, ImPage, ImSpinner, ImSwitch, dateTimeShort, showToast } from '../../../shared/ui';
 import { mergeStale } from '../../account';
 import { ppdbClient } from '../../cms';
 
@@ -22,6 +22,19 @@ const errors = ref<Record<string, string[]>>();
 const saving = ref(false);
 const level = ref<Level>('paud');
 const current = computed(() => draft.levels[level.value]);
+
+// The links the committee sends on WhatsApp: one per school, to its announcement or straight to its form.
+const SCHOOL = { paud: 'PAUD Insan Mulia', sd: 'SDIT Insan Mulia' } as const;
+const shareLinks = computed(() => {
+  const origin = window.location.origin;
+  const school = SCHOOL[level.value];
+  const year = draft.academicYear ? ` tahun ajaran ${draft.academicYear}` : '';
+  return [
+    { key: 'ppdb', label: 'Pengumuman dan tombol daftar', hint: 'Biaya, jadwal, dan syarat, lalu tombol menuju formulir.', url: `${origin}/ppdb/${level.value}`, text: `Pendaftaran ${school}${year} sudah dibuka. Info biaya, jadwal, dan formulir online:` },
+    { key: 'form', label: 'Langsung ke formulir', hint: 'Untuk orang tua yang sudah tahu biayanya dan siap mendaftar.', url: `${origin}/ppdb/${level.value}/daftar`, text: `Formulir pendaftaran online ${school}${year}:` },
+  ];
+});
+const whatsappShare = (text: string, url: string) => `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`;
 
 function fill(settings: PpdbSettings): void {
   Object.assign(draft, structuredClone(settings));
@@ -167,6 +180,22 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
         </button>
       </div>
 
+      <ImCard title="Link untuk dibagikan" :description="`Kirim ke grup WhatsApp wali murid. Link ini khusus ${LEVEL_NAME[level]} dan tetap sama setiap tahun.`">
+        <ul class="pp-share">
+          <li v-for="link in shareLinks" :key="link.key">
+            <div class="pp-share-text">
+              <b>{{ link.label }}</b>
+              <span>{{ link.hint }}</span>
+              <a :href="link.url" target="_blank" rel="noopener" class="pp-share-url">{{ link.url }}</a>
+            </div>
+            <div class="pp-share-actions">
+              <ImCopy :text="link.url" label="Salin link" />
+              <a :href="whatsappShare(link.text, link.url)" target="_blank" rel="noopener noreferrer" class="pp-share-wa"><MessageCircle :size="15" aria-hidden="true" />Kirim lewat WhatsApp</a>
+            </div>
+          </li>
+        </ul>
+      </ImCard>
+
       <ImCard title="Formulir online">
         <div class="pp-stack">
           <div class="pp-open">
@@ -174,7 +203,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
               <b>{{ current.open ? 'Formulir dibuka' : 'Formulir ditutup' }}</b>
               <p class="pp-help">
                 {{ current.open ? 'Orang tua bisa mendaftar online.' : 'Pengumuman tetap tampil, tetapi formulirnya menyatakan pendaftaran ditutup.' }}
-                <a class="pp-link" :href="`/ppdb?jenjang=${level}`" target="_blank" rel="noopener">Lihat pengumuman <ExternalLink :size="14" aria-hidden="true" /></a>
+                <a class="pp-link" :href="`/ppdb/${level}`" target="_blank" rel="noopener">Lihat pengumuman <ExternalLink :size="14" aria-hidden="true" /></a>
               </p>
             </div>
             <ImSwitch v-model="current.open" :label="`Formulir ${LEVEL_NAME[level]} menerima pendaftaran`" />
@@ -272,6 +301,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 .pp-tab-state { padding: 3px 8px; border-radius: 7px; background: var(--im-line); color: var(--im-ink-2); font-size: 12px; font-weight: 800; }
 .pp-tab-state.is-open { background: var(--im-lime); color: var(--im-ink); }
 .pp-tab-bad { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--im-red); color: #fff; font-size: 12px; }
+.pp-share { display: grid; margin: 0; padding: 0; list-style: none; }
+.pp-share li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 16px 0; border-top: 1px solid var(--im-line); }
+.pp-share li:first-child { padding-top: 0; border-top: 0; }
+.pp-share li:last-child { padding-bottom: 0; }
+.pp-share-text { display: grid; min-width: 0; flex: 1 1 280px; gap: 3px; }
+.pp-share-text b { font-size: 15.5px; font-weight: 800; }
+.pp-share-text span { color: var(--im-mute); font-size: 13.5px; }
+.pp-share-url { margin-top: 4px; color: var(--im-plum); font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.pp-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-share-wa { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 16px; border-radius: var(--im-radius); background: var(--im-plum); color: #fff; font-size: 14.5px; font-weight: 800; }
+.pp-share-wa:hover { background: var(--im-ink); }
 .pp-open { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--im-line); }
 .pp-open b { font-size: 15.5px; font-weight: 800; }
 .pp-help { margin: 4px 0 0; color: var(--im-ink-2); font-size: 14px; }

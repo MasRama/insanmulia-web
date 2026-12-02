@@ -6,7 +6,7 @@ import { LOGO } from '../site';
 
 /** The PPDB block in the portal's colour: one registration for both schools, or a school's own invitation. */
 const props = defineProps<{ portal: SitePortal; whatsapp?: string | null }>();
-const ppdb = (jenjang: 'sd' | 'paud') => ({ name: siteRouteName('yayasan', 'ppdb'), query: { jenjang } });
+const ppdb = (level: 'sd' | 'paud') => ({ name: siteRouteName('yayasan', `ppdb-${level}`) });
 const school = props.portal === 'yayasan' ? null : props.portal;
 </script>
 

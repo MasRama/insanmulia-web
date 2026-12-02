@@ -255,7 +255,7 @@ composeUsersServer(app, { activity });
 composeActivityServer(app);
 composeMediaServer(app, { activity });
 const site = composeContentServer(app, { activity });
-composePpdbServer(app, { activity });
+const ppdbShare = composePpdbServer(app, { activity });
 // Live updates for signed-in browsers; Auth decides who is listening and
 // whether they meet a topic's rule, as it does for every guarded route.
 app.get(
@@ -306,7 +306,7 @@ app.get('*', async (context) => {
     );
   }
   context.header('Cache-Control', 'no-cache');
-  const meta = describePage(requested.pathname, site, siteOrigin);
+  const meta = describePage(requested.pathname, site, siteOrigin, ppdbShare);
   return context.html(renderShell(pageShell(), meta), meta.status);
 });
 

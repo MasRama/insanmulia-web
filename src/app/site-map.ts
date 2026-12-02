@@ -40,7 +40,11 @@ export const SITE_PAGES = [
   { key: 'dokumen', path: 'dokumen', label: 'Download dokumen', description: 'Brosur, formulir, dan dokumen resmi {name}.', type: 'dokumen', portals: ALL },
   { key: 'kontak', path: 'kontak', label: 'Kontak', description: 'Alamat, telepon, WhatsApp, dan lokasi {name}.', portals: ALL },
   { key: 'ppdb', path: 'ppdb', label: 'PPDB', description: 'Penerimaan peserta didik baru SDIT dan PAUD Insan Mulia Bululawang: biaya, jadwal, dan pendaftaran online.', portals: ['yayasan'] },
-  { key: 'daftar', path: 'daftar', label: 'Formulir PPDB', description: 'Formulir pendaftaran peserta didik baru SDIT dan PAUD Insan Mulia Bululawang.', portals: ['yayasan'] },
+  // One address per school, short enough to send in a WhatsApp message: the announcement, then its form.
+  { key: 'ppdb-paud', path: 'ppdb/paud', label: 'PPDB PAUD Insan Mulia', description: 'Pendaftaran KB, TK A, dan TK B PAUD Insan Mulia Bululawang: biaya per gelombang, jadwal, dan formulir online.', portals: ['yayasan'] },
+  { key: 'ppdb-sd', path: 'ppdb/sd', label: 'PPDB SDIT Insan Mulia', description: 'Pendaftaran kelas 1 dan pindahan SDIT Insan Mulia Bululawang: biaya per gelombang, jadwal, dan formulir online.', portals: ['yayasan'] },
+  { key: 'daftar-paud', path: 'ppdb/paud/daftar', label: 'Formulir PPDB PAUD Insan Mulia', description: 'Formulir pendaftaran online PAUD Insan Mulia Bululawang: isi data anak langsung dari HP.', portals: ['yayasan'] },
+  { key: 'daftar-sd', path: 'ppdb/sd/daftar', label: 'Formulir PPDB SDIT Insan Mulia', description: 'Formulir pendaftaran online SDIT Insan Mulia Bululawang: isi data anak langsung dari HP.', portals: ['yayasan'] },
 ] as const satisfies readonly SitePage[];
 
 export type SitePageKey = (typeof SITE_PAGES)[number]['key'];
@@ -92,9 +96,10 @@ export function matchSitePath(pathname: string): SiteMatch | undefined {
   const parts = pathname.split('/').filter(Boolean);
   if (pathname !== '/' && pathname.endsWith('/')) return undefined;
   const portal: SitePortal = parts[0] === 'sd' || parts[0] === 'paud' ? parts.shift() as SitePortal : 'yayasan';
-  if (parts.length > 2) return undefined;
-  const page = sitePages(portal).find((candidate) => candidate.path === (parts[0] ?? ''));
-  if (!page) return undefined;
-  if (parts.length === 2) return page.detail && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1]!) ? { portal, page, slug: parts[1] } : undefined;
-  return { portal, page };
+  const pages = sitePages(portal);
+  const exact = pages.find((candidate) => candidate.path === parts.join('/'));
+  if (exact) return { portal, page: exact };
+  if (parts.length !== 2) return undefined;
+  const page = pages.find((candidate) => candidate.path === parts[0]);
+  return page?.detail && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[1]!) ? { portal, page, slug: parts[1] } : undefined;
 }

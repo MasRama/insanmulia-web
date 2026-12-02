@@ -212,12 +212,12 @@ afterEach(async () => {
 
 describe('PPDB on the public site', () => {
   it('says the form is closed until the committee opens it', async () => {
-    await openTab('', '/ppdb?jenjang=sd');
+    await openTab('', '/ppdb/sd');
     await until(() => text().includes('Pendaftaran online belum dibuka.'));
-    expect(container.querySelector('.pd-status a[href^="/daftar"]')).toBeNull();
+    expect(container.querySelector('.pd-status a[href^="/ppdb/sd/daftar"]')).toBeNull();
     application?.unmount();
     container.replaceChildren();
-    await openTab('', '/daftar?jenjang=sd');
+    await openTab('', '/ppdb/sd/daftar');
     await until(() => text().includes('Pendaftaran online SDIT Insan Mulia sedang ditutup.'));
     expect(container.querySelector('form.pf-form')).toBeNull();
   });
@@ -231,11 +231,12 @@ describe('PPDB on the public site', () => {
       settings.levels.paud.nextSteps = 'Observasi anak hari Sabtu pukul 08.00.';
       settings.levels.paud.groupLink = 'https://chat.whatsapp.com/ContohGrupPaud';
     });
-    await openTab('', '/daftar?jenjang=paud');
+    // The link the committee shares opens straight onto this school's form: no school to pick.
+    await openTab('', '/ppdb/paud/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
     expect(text()).toContain('Formulir pendaftaran PAUD Insan Mulia.');
     expect(text()).toContain('PPDB tahun ajaran 2027/2028');
-    expect(container.querySelector<HTMLButtonElement>('.pf-level--sd')!.disabled).toBe(true);
+    expect(container.querySelector('[role="radiogroup"][aria-label="Jenjang"]')).toBeNull();
 
     // Next with nothing picked points at what is missing, and stays on the step.
     submit();
@@ -302,7 +303,7 @@ describe('PPDB on the public site', () => {
     await configure((settings) => {
       settings.levels.sd.open = true;
     });
-    await openTab('', '/daftar?jenjang=sd');
+    await openTab('', '/ppdb/sd/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
     await fillForm('Kelas 1');
     await send();
@@ -326,7 +327,7 @@ describe('PPDB in the admin', () => {
     await configure((settings) => {
       settings.levels.paud.open = true;
     });
-    await openTab('', '/daftar?jenjang=paud');
+    await openTab('', '/ppdb/paud/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
     await fillForm();
     await send();

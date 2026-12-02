@@ -22,7 +22,8 @@ function pageComponent(portal: SitePortal, page: SitePage): { component: RouteCo
   if (page.key === 'profil') return { component: ProfilPage, props: { portal } };
   if (page.key === 'kontak') return { component: KontakPage, props: { portal } };
   if (page.key === 'ppdb') return { component: PpdbPage, props: {} };
-  if (page.key === 'daftar') return { component: DaftarPage, props: {} };
+  if (page.key === 'ppdb-paud' || page.key === 'ppdb-sd') return { component: PpdbPage, props: { level: page.key.slice(5) } };
+  if (page.key === 'daftar-paud' || page.key === 'daftar-sd') return { component: DaftarPage, props: { level: page.key.slice(7) } };
   return { component: ListPage, props: { portal, pageKey: page.key } };
 }
 

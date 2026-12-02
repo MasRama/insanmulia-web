@@ -87,7 +87,7 @@ const whatsapp = computed(() =>
       accent
     >
       <template #actions>
-        <RouterLink :to="{ name: siteRouteName('yayasan', 'ppdb'), query: { jenjang: portal } }" class="s-btn s-btn--sun">Daftar ke {{ names.short }} <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
+        <RouterLink :to="{ name: siteRouteName('yayasan', `ppdb-${portal}`) }" class="s-btn s-btn--sun">Daftar ke {{ names.short }} <ArrowRight :size="17" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
         <RouterLink :to="route('profil')" class="s-btn s-btn--ghost">Profil sekolah</RouterLink>
       </template>
       <template #card>

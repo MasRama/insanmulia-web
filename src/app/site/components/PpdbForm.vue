@@ -35,7 +35,7 @@ import {
   type PpdbFormClient,
   type Receipt,
 } from '../../../features/ppdb/web';
-import { LOGO, whatsappLink } from '../site';
+import { whatsappLink } from '../site';
 
 /**
  * The online registration, step by step in the order of the Dapodik student
@@ -52,7 +52,6 @@ const props = defineProps<{
   /** Fetches a fresh form token; null when the form could not be opened. */
   refresh: () => Promise<PpdbForm | null>;
 }>();
-const emit = defineEmits<{ level: [level: Level] }>();
 
 const blankParent = () => ({ name: '', nik: '', birthYear: '', education: '', job: '', income: '', specialNeeds: ['Tidak'] as string[] });
 const blankAchievement = () => ({ kind: '', level: '', name: '', year: '', organizer: '', rank: '' });
@@ -348,15 +347,6 @@ function clear(path: string): void {
   }
 }
 
-function pickLevel(level: Level): void {
-  if (!props.form.levels[level].open) return;
-  if (values.level !== level) {
-    values.level = level;
-    values.group = '';
-  }
-  clear('level');
-  emit('level', level);
-}
 watch(
   () => props.level,
   (level) => {
@@ -696,25 +686,9 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 
       <template v-if="step === 0">
         <fieldset class="pf-part">
-          <legend>Jenjang yang dituju</legend>
-          <div :id="id('level')" class="pf-levels" role="radiogroup" aria-label="Jenjang" tabindex="-1">
-            <button
-              v-for="option in (['paud', 'sd'] as const)"
-              :key="option"
-              type="button"
-              role="radio"
-              class="pf-level"
-              :class="[`pf-level--${option}`, { 'is-on': values.level === option }]"
-              :aria-checked="values.level === option"
-              :disabled="!form.levels[option].open"
-              @click="pickLevel(option)"
-            >
-              <img :src="LOGO[option]" alt="" width="48" height="48" />
-              <span><b>{{ LEVEL_NAME[option] }}</b><small>{{ form.levels[option].open ? (option === 'paud' ? 'KB, TK A, TK B' : 'Kelas 1 sampai 6') : 'Pendaftaran ditutup' }}</small></span>
-            </button>
-          </div>
-          <div class="pf-field pf-gap" :class="{ 'is-bad': err('group') }">
-            <span :id="id('group-label')" class="pf-label">{{ values.level === 'paud' ? 'Kelompok' : 'Kelas' }}</span>
+          <legend>{{ values.level === 'paud' ? 'Kelompok yang dituju' : 'Kelas yang dituju' }}</legend>
+          <div class="pf-field" :class="{ 'is-bad': err('group') }">
+            <span :id="id('group-label')" class="pf-label">{{ levelName }}</span>
             <div :id="id('group')" class="pf-tiles" role="radiogroup" :aria-labelledby="id('group-label')" tabindex="-1">
               <label v-for="option in GROUPS[values.level as Level]" :key="option" class="pf-tile">
                 <input type="radio" name="group" :value="option" :checked="values.group === option" @change="set('group', option)" />
@@ -862,7 +836,6 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 .pf-field { display: grid; grid-column: span 3; align-content: start; gap: 7px; min-width: 0; }
 .pf-short { grid-column: span 2; }
 .pf-wide { grid-column: 1 / -1; }
-.pf-gap { margin-top: 22px; }
 .pf-label { font-size: 14.5px; font-weight: 700; }
 .pf-field input:not([type='radio']):not([type='checkbox']), .pf-field select {
   width: 100%;
@@ -883,15 +856,6 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
 .pf-hint { color: var(--im-mute); font-size: 13px; }
 .pf-error { color: var(--im-red); font-size: 13px; font-weight: 700; }
 
-.pf-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; outline: none; }
-.pf-level { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1.5px solid var(--im-line-strong); border-radius: 18px; background: #fff; text-align: left; transition: border-color .15s, background-color .15s; }
-.pf-level img { width: 48px; height: 48px; flex: none; }
-.pf-level b { display: block; font-family: var(--im-display); font-size: 19px; font-weight: 800; line-height: 1.1; }
-.pf-level small { color: var(--im-mute); font-size: 13px; font-weight: 600; }
-.pf-level:not(:disabled):hover { border-color: var(--acc); }
-.pf-level:disabled { opacity: .55; cursor: not-allowed; }
-.pf-level.is-on { border-color: var(--acc); background: var(--acc); color: #fff; }
-.pf-level.is-on small { color: rgba(255, 255, 255, .8); }
 
 .pf-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; outline: none; }
 .pf-tile { position: relative; }
@@ -983,7 +947,6 @@ const levelName = computed(() => LEVEL_NAME[values.level as Level]);
   .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
   .pf-field { grid-column: 1 / -1; }
   .pf-short { grid-column: span 1; }
-  .pf-levels { grid-template-columns: minmax(0, 1fr); }
   .pf-sum dl { grid-template-columns: minmax(0, 1fr); }
   .pf-nav { position: sticky; bottom: calc(10px + var(--im-safe-bottom)); z-index: 5; padding: 10px; border: 1px solid var(--im-line); border-radius: 18px; background: #fff; box-shadow: var(--im-shadow-pop); }
   .pf-next-btn { min-width: 0; flex: 1; }
