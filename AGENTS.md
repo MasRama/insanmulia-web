@@ -1,5 +1,16 @@
 # AGENTS.md
 
+This repository is the **Insan Mulia website**: the Yayasan Pendidikan Islam Terpadu Insan Mulia site, the SDIT and PAUD Insan Mulia portals (Bululawang, Malang), one PPDB form, and the admin panel that edits all of it. It is a Nara 3.5 application.
+
+Project rules on top of Nara's:
+
+- Public pages and the admin panel are written in Indonesian (the school's language). This overrides Nara's English interface-text default for this application; code, commits, API `code` values and docs stay English.
+- The repository is public. Never commit database files, uploads, `.env`, or real personal data (staff, students, PPDB applicants). Test fixtures are synthetic.
+- Follow the design language taken from the school's logo: paper `#FFF8F0`, plum `#3A1640` (Yayasan), SD magenta `#C2549A`, PAUD purple `#8B56A0`, and the logo's three windows, sky `#0AA0DC`, lime `#A3C622` and sun `#FFE11A`, as the only secondary accents; ink `#2A1530`; Baloo 2 800 headlines with Nunito text; solid blocks and crisp white cards, no gradient washes, glows, or tinted chips above headlines.
+- Pull requests: one whole problem each, Conventional Commit titles, signed commits; see [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+
+The rest of this file is Nara's own guidance, which still applies.
+
 Nara is an **architecture-aware TypeScript application kit**. Build by feature, not by layer.
 
 Stack: TypeScript, Node.js 22+, Hono + `@hono/node-server`, Vue 3 + Vite + `vue-router`, SQLite (`better-sqlite3`, raw SQL), Zod, Vitest. Session auth owned by the `auth` feature.
