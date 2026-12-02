@@ -4,8 +4,8 @@ import { RouterLink } from 'vue-router';
 import { siteRouteName, SITE_PORTAL_NAMES, type SitePortal } from '../../site-map';
 import { LOGO } from '../site';
 
-/** The PPDB block in the portal's colour: one registration for both schools, or a school's own invitation. */
-const props = defineProps<{ portal: SitePortal; whatsapp?: string | null }>();
+/** The PPDB block in the portal's colour: one registration for both schools, or a school's own invitation. Its words are the portal's home page texts. */
+const props = defineProps<{ portal: SitePortal; kick: string; title: string; text: string; whatsapp?: string | null }>();
 const ppdb = (level: 'sd' | 'paud') => ({ name: siteRouteName('yayasan', `ppdb-${level}`) });
 const school = props.portal === 'yayasan' ? null : props.portal;
 </script>
@@ -15,10 +15,9 @@ const school = props.portal === 'yayasan' ? null : props.portal;
     <div class="s-wrap">
       <div class="s-ppdb">
         <div>
-          <div class="s-kick">{{ school ? `PPDB ${SITE_PORTAL_NAMES[school].short}` : 'PPDB Insan Mulia' }}</div>
-          <h2>{{ school ? 'Bergabung bersama kami.' : 'Satu pendaftaran untuk PAUD dan SDIT.' }}</h2>
-          <p v-if="school">Baca pengumuman, biaya, dan jadwal gelombang, lalu daftar online atau datang langsung ke {{ SITE_PORTAL_NAMES[school].name }}.</p>
-          <p v-else>Pilih jenjang, baca pengumuman dan biayanya, lalu isi formulir online atau datang langsung ke sekolah.</p>
+          <div class="s-kick">{{ kick }}</div>
+          <h2>{{ title }}</h2>
+          <p v-if="text">{{ text }}</p>
         </div>
         <div class="s-choice">
           <template v-for="level in school ? [school] : (['paud', 'sd'] as const)" :key="level">
