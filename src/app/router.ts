@@ -29,6 +29,7 @@ const EntryPage = () => import('./pages/admin/EntryPage.vue');
 const ApplicantsPage = () => import('./pages/admin/ApplicantsPage.vue');
 const ApplicantPage = () => import('./pages/admin/ApplicantPage.vue');
 const PpdbSettingsPage = () => import('./pages/admin/PpdbSettingsPage.vue');
+const ApplicantPrintPage = () => import('./pages/admin/ApplicantPrintPage.vue');
 
 /**
  * Each portal's content screens, under the permission that portal's API
@@ -94,6 +95,14 @@ export const appRoutes = [
     component: ApplicantPage,
     props: (route) => ({ id: String(route.params.id) }),
     meta: { requiresAuth: true, requiresAccess: ppdbAccess('ppdb').view, admin: { group: 'main', section: 'ppdb' } },
+  },
+  {
+    // Outside the admin shell: only the A4 pages, as they will print.
+    path: '/admin/ppdb/:id([0-9a-f-]{36})/cetak',
+    name: 'ppdb-applicant-print',
+    component: ApplicantPrintPage,
+    props: (route) => ({ id: String(route.params.id) }),
+    meta: { requiresAuth: true, requiresAccess: ppdbAccess('ppdb').view },
   },
   ...PORTALS.flatMap(portalRoutes),
   {

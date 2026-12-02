@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ExternalLink, FileText, MessageCircle, Trash2 } from '@lucide/vue';
+import { ExternalLink, FileText, MessageCircle, Printer, Trash2 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthSession } from '../../../features/auth/web';
@@ -130,6 +130,7 @@ const missingRequired = computed(() => documents.value.filter((item) => item.req
   >
     <template v-if="application" #actions>
       <ImButton variant="outline" :href="whatsapp(application.contact.phone)"><MessageCircle :size="18" />WhatsApp {{ phoneDisplay(application.contact.phone) }}</ImButton>
+      <ImButton variant="dark" :to="{ name: 'ppdb-applicant-print', params: { id: application.id } }"><Printer :size="18" />Cetak biodata dan berkas</ImButton>
     </template>
 
     <div v-if="loading && !application" class="apl-state"><ImSpinner /></div>

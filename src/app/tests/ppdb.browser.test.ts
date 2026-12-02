@@ -452,6 +452,29 @@ describe('PPDB in the admin', () => {
     expect(text()).not.toContain('Catatan yang baru disimpan panitia lain');
   });
 
+  it('prints the biodata on A4 with the documents after it', async () => {
+    const id = await registered();
+    await openTab(committee.cookie, `/admin/ppdb/${id}`);
+    await until(() => text().includes('Status pendaftaran'));
+    [...container.querySelectorAll<HTMLAnchorElement>('a')].find((link) => link.textContent?.includes('Cetak biodata dan berkas'))!.click();
+    await until(() => text().includes('Formulir Pendaftaran Peserta Didik Baru'));
+    expect(router.currentRoute.value.name).toBe('ppdb-applicant-print');
+    // Outside the admin shell: only the pages as they print.
+    expect(container.querySelector('.im-shell, aside nav')).toBeNull();
+    const sheet = container.querySelector('.pr-bio')!;
+    const { code } = getDatabase().prepare('SELECT code FROM ppdb_applications WHERE id = ?').get(id) as { code: string };
+    const year = Number(code.split('-')[1]);
+    expect(sheet.textContent).toContain(code);
+    expect(sheet.textContent).toContain(`Tahun ajaran ${year}/${year + 1}`);
+    expect(sheet.textContent).toContain('Budi Contoh');
+    expect([...sheet.querySelectorAll('.pr-checks li')].map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '✓ Kartu Keluarga',
+      'Akta kelahiran · menyusul',
+      'Foto anak terbaru · menyusul',
+      '✓ Bukti transfer biaya pendaftaran',
+    ]);
+  });
+
   it('keeps the review and delete controls from a committee member who can only read', async () => {
     const id = await registered();
     const reader = await signUp('Pembaca PPDB');
