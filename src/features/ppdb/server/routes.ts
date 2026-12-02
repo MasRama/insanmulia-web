@@ -1,9 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { getCookie } from 'hono/cookie';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import {
   applicationInputSchema,
   applicationQuerySchema,
+  DOCUMENT_KINDS,
+  DOCUMENT_MAX_BYTES,
+  DOCUMENTS,
   exportQuerySchema,
   LEVEL_LABEL,
   LEVELS,
@@ -11,11 +15,14 @@ import {
   registrationSeason,
   reviewSchema,
   type ApplicationPage,
+  type DocumentKind,
+  type Level,
   type PpdbForm,
   type Receipt,
 } from '../contract';
-import { createGuard, jsonInput, publicRoute, queryInput, validationFailed } from '../../../shared/security';
+import { createGuard, jsonInput, publicRoute, queryInput, validationErrors } from '../../../shared/security';
 import type { RoutePolicy } from '../../../shared/security';
+import { documentKey, prepareDocuments, removeDocuments, storeDocuments } from './documents';
 import { toCsv, toXlsx } from './export';
 import { checkFormToken, issueFormToken } from './form-token';
 import type { PpdbServerHost } from './host';
@@ -26,16 +33,19 @@ import {
   findApplication,
   formKey,
   insertApplication,
+  isRegistered,
   listApplications,
   readPpdbSettings,
   reviewApplication,
   savePpdbSettings,
 } from './repository';
 
-/** A registration is small, even with every optional part filled; anything larger is not from the form. */
-export const PPDB_ROUTE_POLICIES = [{ path: '/applications', method: 'POST', bodyMaxBytes: 32 * 1024 }] as const satisfies readonly RoutePolicy[];
+/** A registration's answers are small; its documents are at most four files within the per-file limit. */
+export const PPDB_ROUTE_POLICIES = [
+  { path: '/applications', method: 'POST', bodyMaxBytes: DOCUMENT_KINDS.length * DOCUMENT_MAX_BYTES + 256 * 1024 },
+] as const satisfies readonly RoutePolicy[];
 
-function refuse(context: Context, status: 400 | 403 | 404 | 409, message: string, code: string, extra: object = {}) {
+function refuse(context: Context, status: 400 | 403 | 404 | 409 | 500, message: string, code: string, extra: object = {}) {
   return context.json({ success: false as const, message, code, ...extra }, status);
 }
 
@@ -73,26 +83,63 @@ export function createPpdbRoutes(host: PpdbServerHost) {
     .post('/applications', publicRoute, submitLimit, async (context) => {
       const { settings } = readPpdbSettings();
       if (!LEVELS.some((level) => settings.levels[level].open)) return refuse(context, 403, 'Registration is closed', 'PPDB_CLOSED');
-      let body: unknown;
+      // The answers come as JSON in the `data` field, each document as a file named after its kind.
+      let form: Record<string, string | File> = {};
       try {
-        body = await context.req.json();
+        form = (await context.req.parseBody()) as Record<string, string | File>;
+      } catch {
+        form = {};
+      }
+      let body: unknown = {};
+      try {
+        body = typeof form.data === 'string' ? JSON.parse(form.data) : {};
       } catch {
         body = {};
       }
-      const spam = body as { website?: unknown; token?: unknown };
+      const spam = (body ?? {}) as { website?: unknown; token?: unknown; level?: unknown };
       // People never see the website field; only form-filling scripts write in it.
       if (typeof spam.website === 'string' && spam.website.trim() !== '') return refuse(context, 400, 'Registration refused', 'SPAM_REFUSED');
       const token = checkFormToken(formKey(), typeof spam.token === 'string' ? spam.token : '', now());
       if (token === 'too-fast' || token === 'invalid') return refuse(context, 400, 'Registration refused', 'SPAM_REFUSED');
       if (token === 'expired') return refuse(context, 409, 'The form was opened too long ago; reload it', 'FORM_EXPIRED');
+
+      const files: Partial<Record<DocumentKind, File>> = {};
+      for (const kind of DOCUMENT_KINDS) {
+        // parseBody gives text fields as strings and files as File objects.
+        const file = form[kind];
+        if (file && typeof file !== 'string' && file.size > 0) files[kind] = file;
+      }
       const parsed = applicationInputSchema.safeParse(body);
-      if (!parsed.success) return validationFailed(context, parsed.error);
+      if (!parsed.success) {
+        // Report the missing documents with the answers, so a family fixes everything in one go.
+        const errors = validationErrors(parsed.error);
+        const level = (LEVELS as readonly unknown[]).includes(spam.level) ? (spam.level as Level) : null;
+        for (const requirement of level ? DOCUMENTS[level] : []) {
+          if (requirement.required && !files[requirement.kind]) errors[`documents.${requirement.kind}`] = ['Berkas ini wajib diunggah'];
+        }
+        return context.json({ success: false as const, message: 'Validation failed', code: 'VALIDATION_ERROR' as const, errors }, 422);
+      }
       const { website: _website, token: _token, agreement: _agreement, ...values } = parsed.data;
       const level = settings.levels[values.level];
       if (!level.open) return refuse(context, 403, `Registration for ${LEVEL_LABEL[values.level]} is closed`, 'PPDB_CLOSED');
-      const result = insertApplication(values, registrationSeason(settings.academicYear, now()), now());
+      const season = registrationSeason(settings.academicYear, now());
+      const duplicate = () => refuse(context, 409, `This NIK is already registered for ${LEVEL_LABEL[values.level]} this season`, 'ALREADY_REGISTERED');
+      if (isRegistered(values.level, season, values.student.nik)) return duplicate();
+
+      const prepared = await prepareDocuments(values.level, files);
+      if (!prepared.ok) return context.json({ success: false as const, message: 'Validation failed', code: 'VALIDATION_ERROR' as const, errors: prepared.errors }, 422);
+      const id = randomUUID();
+      let documents;
+      try {
+        documents = await storeDocuments(host.storage, id, prepared.documents);
+      } catch {
+        return refuse(context, 500, 'The documents could not be saved; send the form again', 'UPLOAD_FAILED');
+      }
+      const result = insertApplication(values, season, now(), { id, documents });
       if (result.status === 'duplicate') {
-        return refuse(context, 409, `This NIK is already registered for ${LEVEL_LABEL[values.level]} this season`, 'ALREADY_REGISTERED');
+        // Another send of the same child won the race: this one's files go.
+        await removeDocuments(host.storage, id, documents);
+        return duplicate();
       }
       const { application } = result;
       const receipt: Receipt = {
@@ -141,6 +188,24 @@ export function createPpdbRoutes(host: PpdbServerHost) {
       if (!application) return notFound(context);
       return context.json({ success: true as const, message: 'OK', data: { application } });
     })
+    .get('/applications/:id/documents/:kind', canView, async (context) => {
+      const application = findApplication(context.req.param('id'));
+      if (!application) return notFound(context);
+      const item = application.documents.find((document) => document.kind === context.req.param('kind'));
+      const stored = item ? await host.storage.get(documentKey(application.id, item)).catch(() => undefined) : undefined;
+      if (!item || !stored) return refuse(context, 404, 'Document not found', 'DOCUMENT_NOT_FOUND');
+      const name = `${application.code}-${item.kind}.${item.type === 'application/pdf' ? 'pdf' : 'jpg'}`;
+      return new Response(Buffer.from(stored.data), {
+        headers: {
+          'Content-Type': item.type,
+          'Content-Length': String(stored.size),
+          'Content-Disposition': `inline; filename="${name}"`,
+          // Family documents: never kept by a shared cache or the browser's disk cache.
+          'Cache-Control': 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    })
     .patch('/applications/:id', canManage, jsonInput(reviewSchema), (context) => {
       const actor = guard.actor(context);
       const input = context.req.valid('json');
@@ -153,10 +218,11 @@ export function createPpdbRoutes(host: PpdbServerHost) {
       host.report({ action: 'ppdb.reviewed', resource: 'ppdb', actorId: actor.id, targetId: application.id, targetLabel: application.code, metadata: { status: application.status } });
       return context.json({ success: true as const, message: 'Saved', data: { application } });
     })
-    .delete('/applications/:id', canManage, (context) => {
+    .delete('/applications/:id', canManage, async (context) => {
       const actor = guard.actor(context);
       const removed = deleteApplication(context.req.param('id'));
       if (!removed) return notFound(context);
+      await removeDocuments(host.storage, removed.id, removed.documents);
       host.report({ action: 'ppdb.deleted', resource: 'ppdb', actorId: actor.id, targetId: removed.id, targetLabel: removed.code, metadata: { level: removed.level } });
       return context.json({ success: true as const, message: 'Deleted', data: { id: removed.id } });
     })

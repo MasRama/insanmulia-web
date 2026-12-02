@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { createApp, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.vue';
@@ -32,6 +34,9 @@ function track<T>(promise: Promise<T>): Promise<T> {
 
 // jsdom lays nothing out, so it has no scrolling; the form scrolls to errors and to the receipt.
 Element.prototype.scrollIntoView ??= () => undefined;
+// Nor does it make object URLs, which the form uses to preview a picked photo.
+URL.createObjectURL ??= () => 'blob:preview';
+URL.revokeObjectURL ??= () => undefined;
 
 class QuietEventSource extends EventTarget {
   readyState = 0;
@@ -112,6 +117,19 @@ function choose(id: string, value: string): void {
 function pick(group: string, value: string): void {
   byId(group).querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click();
 }
+/** Picks a file in one of the form's document slots, as the phone's file chooser would. */
+async function upload(kind: string, file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a])], `${kind}.pdf`, { type: 'application/pdf' })): Promise<void> {
+  const input = container.querySelector<HTMLInputElement>(`#pf-documents-${kind}`);
+  if (!input) throw new Error(`No upload for ${kind}`);
+  const slot = input.closest('.pf-doc');
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  input.dispatchEvent(new Event('change'));
+  // Taken (the chooser gives way to the file) or turned away (the slot says why).
+  await until(() => container.querySelector(`#pf-documents-${kind}`) === null || slot?.classList.contains('is-bad') === true);
+}
+async function uploadRequired(level: 'sd' | 'paud'): Promise<void> {
+  for (const kind of level === 'sd' ? ['kk', 'ijazah', 'transfer'] : ['kk', 'transfer']) await upload(kind);
+}
 function submit(): void {
   container.querySelector<HTMLFormElement>('form.pf-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
 }
@@ -158,8 +176,8 @@ function fillParents(): void {
     choose(`pf-${who}-income`, 'Rp2.000.000 – Rp4.999.999');
   }
 }
-/** Walks a new family's registration through all six steps up to the last look. */
-async function fillForm(group = 'TK A'): Promise<void> {
+/** Walks a new family's registration through every step up to the last look. */
+async function fillForm(group = 'TK A', level: 'sd' | 'paud' = 'paud'): Promise<void> {
   pick('pf-group', group);
   await next();
   fillChild('Ahmad Contoh', '3507010101210001');
@@ -169,6 +187,8 @@ async function fillForm(group = 'TK A'): Promise<void> {
   fillParents();
   await next();
   type('pf-contact-phone', '0812 3456 7890');
+  await next();
+  await uploadRequired(level);
   await next();
 }
 /** Agrees and sends, with the clock past the form's minimum fill time. */
@@ -199,6 +219,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // A registration still being sent (a test that timed out) writes its files first.
+  await Promise.allSettled([...pending]);
+  // The documents the test families sent: only this test database's registrations, by id.
+  for (const { id } of getDatabase().prepare('SELECT id FROM ppdb_applications').all() as { id: string }[]) {
+    rmSync(join(process.cwd(), 'storage', 'ppdb', id), { recursive: true, force: true });
+  }
   application?.unmount();
   closeEventStreams();
   await settle();
@@ -212,12 +238,12 @@ afterEach(async () => {
 
 describe('PPDB on the public site', () => {
   it('says the form is closed until the committee opens it', async () => {
-    await openTab('', '/ppdb?jenjang=sd');
+    await openTab('', '/ppdb/sd');
     await until(() => text().includes('Pendaftaran online belum dibuka.'));
-    expect(container.querySelector('.pd-status a[href^="/daftar"]')).toBeNull();
+    expect(container.querySelector('.pd-status a[href^="/ppdb/sd/daftar"]')).toBeNull();
     application?.unmount();
     container.replaceChildren();
-    await openTab('', '/daftar?jenjang=sd');
+    await openTab('', '/ppdb/sd/daftar');
     await until(() => text().includes('Pendaftaran online SDIT Insan Mulia sedang ditutup.'));
     expect(container.querySelector('form.pf-form')).toBeNull();
   });
@@ -231,11 +257,12 @@ describe('PPDB on the public site', () => {
       settings.levels.paud.nextSteps = 'Observasi anak hari Sabtu pukul 08.00.';
       settings.levels.paud.groupLink = 'https://chat.whatsapp.com/ContohGrupPaud';
     });
-    await openTab('', '/daftar?jenjang=paud');
+    // The link the committee shares opens straight onto this school's form: no school to pick.
+    await openTab('', '/ppdb/paud/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
     expect(text()).toContain('Formulir pendaftaran PAUD Insan Mulia.');
     expect(text()).toContain('PPDB tahun ajaran 2027/2028');
-    expect(container.querySelector<HTMLButtonElement>('.pf-level--sd')!.disabled).toBe(true);
+    expect(container.querySelector('[role="radiogroup"][aria-label="Jenjang"]')).toBeNull();
 
     // Next with nothing picked points at what is missing, and stays on the step.
     submit();
@@ -261,7 +288,28 @@ describe('PPDB on the public site', () => {
     type('pf-contact-phone', '0812 3456 7890');
     await next();
 
+    // The documents: the required ones are asked for, with the account to transfer to beside them.
+    expect(stepTitle()).toBe('Berkas');
+    expect(container.querySelector('.pf-pay')?.textContent).toContain('0000 01 000000 50 1');
+    expect([...container.querySelectorAll('.pf-doc-tag--must')].map((tag) => tag.closest('.pf-doc')?.querySelector('b')?.textContent)).toEqual([
+      'Kartu Keluarga',
+      'Bukti transfer biaya pendaftaran',
+    ]);
+    submit();
+    await settle();
+    expect(stepTitle()).toBe('Berkas');
+    expect([...container.querySelectorAll('.pf-error')].map((e) => e.textContent)).toEqual(['Berkas ini wajib diunggah', 'Berkas ini wajib diunggah']);
+    // A file that is neither a photo nor a PDF is turned away before it is sent.
+    await upload('kk', new File(['halo'], 'kk.txt', { type: 'text/plain' }));
+    expect(container.querySelector('.pf-doc.is-bad .pf-error')?.textContent).toBe('Kirim foto (JPG atau PNG) atau file PDF');
+    await uploadRequired('paud');
+    expect(container.querySelectorAll('.pf-doc.is-set')).toHaveLength(2);
+    // With the last red mark fixed, the notice pointing at the marks goes too.
+    expect(container.querySelector('.pf-notice')).toBeNull();
+    await next();
+
     expect(stepTitle()).toBe('Kirim');
+    expect(container.querySelector('.pf-sum-docs')?.textContent).toContain('Akta kelahiran · belum diunggah');
     expect(container.querySelector('.pf-review')?.textContent).toContain('3507010101210001');
     // Sending without agreeing asks for it, without a request.
     submit();
@@ -272,13 +320,20 @@ describe('PPDB on the public site', () => {
     await send();
     expect(text()).toContain('Pendaftaran terkirim.');
     expect(container.querySelector('.pf-code b')?.textContent).toBe('PAUD-2027-0001');
-    expect(container.querySelector('.pf-todo')?.textContent).toContain('0000 01 000000 50 1');
+    expect(container.querySelector('.pf-todo')?.textContent).toContain('Berkas dan bukti transfer sudah ikut terkirim.');
     expect(container.querySelector('.pf-next')?.textContent).toContain('Observasi anak hari Sabtu pukul 08.00.');
     const confirm = container.querySelector<HTMLAnchorElement>('.pf-done a[href^="https://wa.me/6281200000001"]');
     expect(new URL(confirm!.href).searchParams.get('text')).toContain('Nomor pendaftaran: PAUD-2027-0001');
     expect(container.querySelector<HTMLAnchorElement>('a[href="https://chat.whatsapp.com/ContohGrupPaud"]')).not.toBeNull();
-    const saved = getDatabase().prepare('SELECT level, group_name, nik, phone, status FROM ppdb_applications').get();
-    expect(saved).toEqual({ level: 'paud', group_name: 'TK A', nik: '3507010101210001', phone: '6281234567890', status: 'baru' });
+    const saved = getDatabase().prepare('SELECT level, group_name, nik, phone, status, documents FROM ppdb_applications').get() as Record<string, string>;
+    expect({ ...saved, documents: (JSON.parse(saved.documents!) as { kind: string }[]).map((item) => item.kind) }).toEqual({
+      level: 'paud',
+      group_name: 'TK A',
+      nik: '3507010101210001',
+      phone: '6281234567890',
+      status: 'baru',
+      documents: ['kk', 'transfer'],
+    });
 
     // A sibling: the family's part stays, the child's is empty again.
     container.querySelector<HTMLButtonElement>('.pf-again')!.click();
@@ -294,6 +349,10 @@ describe('PPDB on the public site', () => {
     expect(byId<HTMLInputElement>('pf-father-name').value).toBe('Budi Contoh');
     await next();
     await next();
+    // Each child sends its own documents.
+    expect(container.querySelectorAll('.pf-doc.is-set')).toHaveLength(0);
+    await uploadRequired('paud');
+    await next();
     await send(120_000);
     expect(container.querySelector('.pf-code b')?.textContent).toBe('PAUD-2027-0002');
   });
@@ -302,9 +361,9 @@ describe('PPDB on the public site', () => {
     await configure((settings) => {
       settings.levels.sd.open = true;
     });
-    await openTab('', '/daftar?jenjang=sd');
+    await openTab('', '/ppdb/sd/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
-    await fillForm('Kelas 1');
+    await fillForm('Kelas 1', 'sd');
     await send();
     expect(text()).toContain('Pendaftaran terkirim.');
 
@@ -314,6 +373,8 @@ describe('PPDB on the public site', () => {
     await next();
     fillChild('Ahmad Contoh', '3507010101210001');
     for (let step = 0; step < 4; step += 1) await next();
+    await uploadRequired('sd');
+    await next();
     await send(120_000);
     await until(() => text().includes('NIK ini sudah terdaftar tahun ajaran ini.'));
     expect(stepTitle()).toBe('Data anak');
@@ -326,7 +387,7 @@ describe('PPDB in the admin', () => {
     await configure((settings) => {
       settings.levels.paud.open = true;
     });
-    await openTab('', '/daftar?jenjang=paud');
+    await openTab('', '/ppdb/paud/daftar');
     await until(() => container.querySelector('form.pf-form') !== null);
     await fillForm();
     await send();
@@ -354,6 +415,10 @@ describe('PPDB in the admin', () => {
     expect(router.currentRoute.value.name).toBe('ppdb-applicant');
     expect(text()).toContain('3507000000000002');
     expect(text()).toContain('WhatsApp 0812-3456-7890');
+    // The documents the family sent, each opening from the committee's private route.
+    const opened = [...container.querySelectorAll<HTMLAnchorElement>('.apl-docs a')].map((link) => link.getAttribute('href'));
+    expect(opened).toEqual([`/api/ppdb/applications/${id}/documents/kk`, `/api/ppdb/applications/${id}/documents/transfer`]);
+    expect(container.querySelector('.apl-docs')?.textContent).toContain('Belum diunggah (boleh menyusul)');
 
     const status = [...container.querySelectorAll('select')].find((select) => select.querySelector('option[value="diterima"]'))!;
     status.value = 'diterima';
@@ -387,6 +452,29 @@ describe('PPDB in the admin', () => {
     await settle();
     expect(getDatabase().prepare('SELECT note, revision FROM ppdb_applications WHERE id = ?').get(id)).toEqual({ note: 'Berkas lengkap.', revision: 3 });
     expect(text()).not.toContain('Catatan yang baru disimpan panitia lain');
+  });
+
+  it('prints the biodata on A4 with the documents after it', async () => {
+    const id = await registered();
+    await openTab(committee.cookie, `/admin/ppdb/${id}`);
+    await until(() => text().includes('Status pendaftaran'));
+    [...container.querySelectorAll<HTMLAnchorElement>('a')].find((link) => link.textContent?.includes('Cetak biodata dan berkas'))!.click();
+    await until(() => text().includes('Formulir Pendaftaran Peserta Didik Baru'));
+    expect(router.currentRoute.value.name).toBe('ppdb-applicant-print');
+    // Outside the admin shell: only the pages as they print.
+    expect(container.querySelector('.im-shell, aside nav')).toBeNull();
+    const sheet = container.querySelector('.pr-bio')!;
+    const { code } = getDatabase().prepare('SELECT code FROM ppdb_applications WHERE id = ?').get(id) as { code: string };
+    const year = Number(code.split('-')[1]);
+    expect(sheet.textContent).toContain(code);
+    expect(sheet.textContent).toContain(`Tahun ajaran ${year}/${year + 1}`);
+    expect(sheet.textContent).toContain('Budi Contoh');
+    expect([...sheet.querySelectorAll('.pr-checks li')].map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '✓ Kartu Keluarga',
+      'Akta kelahiran · menyusul',
+      'Foto anak terbaru · menyusul',
+      '✓ Bukti transfer biaya pendaftaran',
+    ]);
   });
 
   it('keeps the review and delete controls from a committee member who can only read', async () => {

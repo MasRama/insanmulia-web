@@ -1,23 +1,22 @@
 <script setup lang="ts">
-import { ArrowRight, Check, Copy, Download, FileText, MessageCircle } from '@lucide/vue';
+import { ArrowRight, Check, Copy, Download, FileText, MessageCircle, Share2 } from '@lucide/vue';
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { RouterLink } from 'vue-router';
 import { createPpdbFormClient, currentWave, dateLong, phoneDisplay, rupiah, schoolToday, type Level, type PpdbForm, type Wave } from '../../../features/ppdb/web';
 import FaqList from '../../site/components/FaqList.vue';
 import PageHead from '../../site/components/PageHead.vue';
 import { LOGO, pageTitle, useEntries, usePortal, useTitle, whatsappLink } from '../../site/site';
-import { siteRouteName, SITE_PORTAL_NAMES } from '../../site-map';
+import { sitePath, siteRouteName, SITE_PORTAL_NAMES } from '../../site-map';
 
 /**
- * The PPDB announcement, one per school with the school picked in
- * `?jenjang=`: the waves and what each costs, how to register online or in
- * person, what to bring, who to ask, and the school itself (vision, motto,
- * programmes, facilities, self-development) from its portal. The form is
- * its own page, /daftar.
+ * The PPDB announcement, one per school at its own address (/ppdb/paud,
+ * /ppdb/sd: the links the committee sends on WhatsApp): the waves and what
+ * each costs, how to register online or in person, what to bring, who to
+ * ask, and the school itself (vision, motto, programmes, facilities,
+ * self-development) from its portal. /ppdb without a school shows the first
+ * one taking registrations. The form is its own page, /ppdb/<school>/daftar.
  */
-const route = useRoute();
-const router = useRouter();
-useTitle(() => pageTitle('yayasan', 'PPDB'));
+const props = defineProps<{ level?: Level }>();
 
 const client = createPpdbFormClient();
 // undefined while loading, null when it could not be reached.
@@ -27,14 +26,12 @@ onMounted(async () => {
   form.value = result.ok ? result.form : null;
 });
 
-const asked = computed<Level | null>(() => (route.query.jenjang === 'sd' || route.query.jenjang === 'paud' ? route.query.jenjang : null));
-// Without a choice in the address, the first school taking registrations, else PAUD.
-const level = computed<Level>(() => asked.value ?? (form.value && !form.value.levels.paud.open && form.value.levels.sd.open ? 'sd' : 'paud'));
-function pick(next: Level) {
-  if (next !== level.value || !asked.value) void router.replace({ query: { ...route.query, jenjang: next } });
-}
+// Without a school in the address, the first one taking registrations, else PAUD.
+const level = computed<Level>(() => props.level ?? (form.value && !form.value.levels.paud.open && form.value.levels.sd.open ? 'sd' : 'paud'));
+const levelRoute = (option: Level) => ({ name: siteRouteName('yayasan', `ppdb-${option}`) });
 
 const names = computed(() => SITE_PORTAL_NAMES[level.value]);
+useTitle(() => pageTitle('yayasan', props.level ? `PPDB ${names.value.short}` : 'PPDB'));
 const settings = computed(() => form.value?.levels[level.value] ?? null);
 const school = usePortal(() => level.value);
 const yayasan = usePortal(() => 'yayasan');
@@ -131,7 +128,23 @@ async function copyNumber(): Promise<void> {
 }
 watch(level, () => (copied.value = false));
 
-const formRoute = computed(() => ({ name: siteRouteName('yayasan', 'daftar'), query: { jenjang: level.value } }));
+const formRoute = computed(() => ({ name: siteRouteName('yayasan', `daftar-${level.value}`) }));
+
+/** Passes this school's announcement on: the phone's share sheet, else WhatsApp. */
+async function share(): Promise<void> {
+  const url = `${window.location.origin}${sitePath('yayasan', `ppdb/${level.value}`)}`;
+  const text = `Pendaftaran ${names.value.name}${form.value?.academicYear ? ` tahun ajaran ${form.value.academicYear}` : ''} sudah dibuka. Info biaya dan formulir online:`;
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title: `PPDB ${names.value.short}`, text, url });
+      return;
+    } catch (error) {
+      // Closing the share sheet is a choice, not a reason to open WhatsApp instead.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
+}
 </script>
 
 <template>
@@ -142,32 +155,31 @@ const formRoute = computed(() => ({ name: siteRouteName('yayasan', 'daftar'), qu
       :intro="intro"
       :crumbs="[{ label: 'Beranda', to: { name: 'home' } }]"
     >
-      <div class="pd-levels" role="tablist" aria-label="Pilih jenjang">
-        <button
+      <nav class="pd-levels" aria-label="Pilih jenjang">
+        <RouterLink
           v-for="option in (['paud', 'sd'] as const)"
           :key="option"
-          type="button"
-          role="tab"
+          :to="levelRoute(option)"
+          replace
           class="pd-level"
           :class="{ 'pd-level--on': level === option }"
-          :aria-selected="level === option"
-          aria-controls="ppdb-isi"
-          @click="pick(option)"
+          :aria-current="level === option ? 'page' : undefined"
         >
           <img :src="LOGO[option]" alt="" width="44" height="44" />
           <span><b>{{ SITE_PORTAL_NAMES[option].short }}</b><small>{{ option === 'paud' ? 'KB, TK A, TK B' : 'Kelas 1 sampai 6' }}</small></span>
-        </button>
-      </div>
+        </RouterLink>
+      </nav>
       <div v-if="status" class="pd-status">
         <p><span class="pd-dot" :class="{ 'pd-dot--live': status.live }" aria-hidden="true" />{{ status.text }}</p>
         <div class="pd-status-actions">
           <RouterLink v-if="settings?.open" :to="formRoute" class="s-btn s-btn--sun">Isi formulir online <ArrowRight :size="18" :stroke-width="2.3" aria-hidden="true" /></RouterLink>
           <a v-if="firstContact" :href="firstContact" target="_blank" rel="noopener noreferrer" class="s-btn s-btn--ghost"><MessageCircle :size="18" aria-hidden="true" /> Tanya panitia</a>
+          <button type="button" class="s-btn s-btn--ghost" @click="share"><Share2 :size="18" aria-hidden="true" /> Bagikan</button>
         </div>
       </div>
     </PageHead>
 
-    <div id="ppdb-isi" role="tabpanel">
+    <div>
       <section class="s-body">
         <div class="s-wrap">
           <div v-if="form === undefined" class="s-skeleton pd-skeleton" />

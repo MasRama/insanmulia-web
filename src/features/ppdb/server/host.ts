@@ -1,14 +1,18 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AccessRule } from '../../../shared/security/access';
 import type { ReportedActivity } from '../../../shared/security/activity';
+import type { AssetStorage } from '../../../shared/storage';
 import type { PPDB_ACTIVITY, PpdbAccess } from '../contract';
 
 /**
  * What the application supplies to PPDB: who is asking and what they may do,
- * the limit on how often one visitor may register, and the clock.
+ * where the families' documents are kept, the limit on how often one visitor
+ * may register, and the clock.
  */
 export interface PpdbServerHost {
   readonly sessionCookieName: string;
+  /** Private storage: nothing in it is served without the committee's permission. */
+  readonly storage: AssetStorage;
   resolveActor(sessionToken: string | undefined): { id: string } | undefined;
   readonly access: PpdbAccess;
   allows(actorId: string, rule: AccessRule): boolean;

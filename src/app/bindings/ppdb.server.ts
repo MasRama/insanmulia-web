@@ -2,9 +2,12 @@ import type { Hono } from 'hono';
 import { every } from 'hono/combine';
 import { z } from 'zod';
 import { declarePermissions, declareRoles, getCurrentUser, isAllowed, SESSION_COOKIE_NAME } from '../../features/auth';
-import { createPpdbRoutes, PPDB_ACTIVITY, PPDB_PERMISSIONS, PPDB_ROUTE_POLICIES, ppdbAccess, type PpdbServerHost } from '../../features/ppdb';
+import { createPpdbRoutes, PPDB_ACTIVITY, PPDB_PERMISSIONS, PPDB_ROUTE_POLICIES, ppdbAccess, readPpdbSettings, type PpdbServerHost } from '../../features/ppdb';
 import { readFeatureEnv } from '../../shared/config';
 import { createRateLimiter, declareRoutePolicies, type ActivityReporter } from '../../shared/security';
+import type { AssetStorage } from '../../shared/storage';
+import type { PpdbShareReader } from '../site-meta';
+import { mediaStorage } from './media.server';
 
 // Auth owns the permission rows; it writes ppdb.view and ppdb.manage at startup.
 declarePermissions('ppdb', PPDB_PERMISSIONS);
@@ -40,9 +43,11 @@ export function resetPpdbSubmitLimit(): void {
   submitLimiter.reset();
 }
 
-export function createPpdbServerHost(activity: ActivityReporter): PpdbServerHost {
+/** The families' documents sit in the same storage as the media, under ppdb/, which the public file route never serves. */
+export function createPpdbServerHost(activity: ActivityReporter, storage: AssetStorage = mediaStorage): PpdbServerHost {
   return {
     sessionCookieName: SESSION_COOKIE_NAME,
+    storage,
     resolveActor: (sessionToken) => {
       const user = getCurrentUser(sessionToken);
       return user ? { id: user.id } : undefined;
@@ -54,7 +59,14 @@ export function createPpdbServerHost(activity: ActivityReporter): PpdbServerHost
   };
 }
 
-export default function composePpdbServer(app: Hono, options: { activity: ActivityReporter }): void {
+/** Each school's PPDB link preview: the season and the announcement's opening line. */
+const readPpdbShare: PpdbShareReader = (level) => {
+  const { settings } = readPpdbSettings();
+  return { academicYear: settings.academicYear, intro: settings.levels[level].intro };
+};
+
+export default function composePpdbServer(app: Hono, options: { activity: ActivityReporter }): PpdbShareReader {
   declareRoutePolicies(app, '/api/ppdb', PPDB_ROUTE_POLICIES);
   app.route('/api/ppdb', createPpdbRoutes(createPpdbServerHost(options.activity)));
+  return readPpdbShare;
 }

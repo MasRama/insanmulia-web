@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { emptySettings } from '../../features/content/web';
 import type { PublicEntryDetail, SiteReader } from '../../features/content';
@@ -45,11 +46,14 @@ function reader(overrides: Partial<SiteReader> = {}): SiteReader {
 describe('public addresses', () => {
   it('knows each portal page and entry page, and nothing else', () => {
     expect(matchSitePath('/')).toMatchObject({ portal: 'yayasan', page: { key: 'home' } });
-    expect(matchSitePath('/daftar')).toMatchObject({ portal: 'yayasan', page: { key: 'daftar' } });
+    // Each school's PPDB has its own short address to send on WhatsApp, and its form one more step in.
+    expect(matchSitePath('/ppdb')).toMatchObject({ portal: 'yayasan', page: { key: 'ppdb' } });
+    expect(matchSitePath('/ppdb/paud')).toMatchObject({ portal: 'yayasan', page: { key: 'ppdb-paud' } });
+    expect(matchSitePath('/ppdb/sd/daftar')).toMatchObject({ portal: 'yayasan', page: { key: 'daftar-sd' } });
     expect(matchSitePath('/paud/program')).toMatchObject({ portal: 'paud', page: { key: 'program' } });
     expect(matchSitePath('/sd/pengembangan-diri/pildacil')).toMatchObject({ portal: 'sd', page: { key: 'pengembangan' }, slug: 'pildacil' });
     // Programs are the schools'; PPDB the Yayasan's; galleries have no entry pages.
-    for (const missing of ['/program', '/sd/ppdb', '/paud/daftar', '/galeri/foto-1', '/berita/', '/berita/Bad_Slug', '/sd/berita/a/b', '/register']) {
+    for (const missing of ['/program', '/sd/ppdb', '/paud/daftar', '/daftar', '/ppdb/tk', '/ppdb/sd/daftar/x', '/galeri/foto-1', '/berita/', '/berita/Bad_Slug', '/sd/berita/a/b', '/register']) {
       expect(matchSitePath(missing), missing).toBeUndefined();
     }
   });
@@ -83,6 +87,32 @@ describe('page meta', () => {
       title: 'Tanya jawab | SDIT Insan Mulia Bululawang',
       description: 'Pertanyaan yang sering ditanyakan tentang SDIT Insan Mulia Bululawang.',
     });
+  });
+
+  it('gives each school’s PPDB link its own WhatsApp preview, with the season and the committee’s opening line', () => {
+    const ppdb = (level: 'sd' | 'paud') => ({ academicYear: '2027/2028', intro: level === 'paud' ? 'Pendaftaran KB, TK A, dan TK B dibuka.' : '' });
+    expect(describePage('/ppdb/paud', reader(), ORIGIN, ppdb)).toEqual({
+      status: 200,
+      title: 'PPDB PAUD Insan Mulia Bululawang 2027/2028',
+      description: 'Pendaftaran KB, TK A, dan TK B dibuka.',
+      canonical: `${ORIGIN}/ppdb/paud`,
+      image: `${ORIGIN}/brand/og-ppdb-paud.png`,
+      type: 'website',
+      index: true,
+    });
+    expect(describePage('/ppdb/sd', reader(), ORIGIN, ppdb)).toMatchObject({
+      title: 'PPDB SDIT Insan Mulia Bululawang 2027/2028',
+      description: expect.stringContaining('kelas 1 dan pindahan SDIT Insan Mulia'),
+      image: `${ORIGIN}/brand/og-ppdb-sd.png`,
+    });
+    expect(describePage('/ppdb/sd/daftar', reader(), ORIGIN, ppdb)).toMatchObject({
+      title: 'Formulir Pendaftaran SDIT Insan Mulia Bululawang 2027/2028',
+      canonical: `${ORIGIN}/ppdb/sd/daftar`,
+      image: `${ORIGIN}/brand/og-ppdb-sd.png`,
+    });
+    for (const level of ['paud', 'sd']) expect(existsSync(`public/brand/og-ppdb-${level}.png`), level).toBe(true);
+    // Before the committee sets a season, the title goes without one.
+    expect(describePage('/ppdb/paud/daftar', reader(), ORIGIN)).toMatchObject({ title: 'Formulir Pendaftaran PAUD Insan Mulia Bululawang' });
   });
 
   it('describes a published entry by its own title, text and photo', () => {
@@ -126,6 +156,7 @@ describe('sitemap and robots', () => {
     expect(xml).toContain(`<url><loc>${ORIGIN}/sd/berita/wisuda-tahfidz</loc><lastmod>2026-08-02</lastmod></url>`);
     expect(xml).not.toContain('juara-silat');
     expect(xml).not.toContain('/sd/ppdb');
+    expect(xml).toContain(`<url><loc>${ORIGIN}/ppdb/paud/daftar</loc></url>`);
   });
 
   it('serves both from the app, keeping the admin out and the API crawlable', async () => {
@@ -149,7 +180,8 @@ describe('trailing slashes', () => {
     for (const [from, to] of [
       ['/berita/', '/berita'],
       ['/sd/', '/sd'],
-      ['/ppdb/?jenjang=paud', '/ppdb?jenjang=paud'],
+      ['/ppdb/paud/', '/ppdb/paud'],
+      ['/ppdb/?utm_source=wa', '/ppdb?utm_source=wa'],
       ['/admin/ppdb/', '/admin/ppdb'],
     ]) {
       const response = await app.request(from!);

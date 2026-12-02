@@ -23,6 +23,22 @@ export const SITE_DESCRIPTION =
 /** The picture link previews show when a page has no photo of its own. */
 export const SHARE_IMAGE = '/brand/og.png';
 
+/** What a school's PPDB link shows in a WhatsApp preview, from the committee's settings. */
+export interface PpdbShare {
+  academicYear: string;
+  /** The announcement's opening line; empty when the committee wrote none. */
+  intro: string;
+}
+export type PpdbShareReader = (level: 'sd' | 'paud') => PpdbShare;
+
+/** Each school's PPDB pages: their own preview picture, title and fallback description. */
+const PPDB_PAGES: Record<string, { level: 'sd' | 'paud'; form: boolean }> = {
+  'ppdb-paud': { level: 'paud', form: false },
+  'ppdb-sd': { level: 'sd', form: false },
+  'daftar-paud': { level: 'paud', form: true },
+  'daftar-sd': { level: 'sd', form: true },
+};
+
 const schoolDescription = (portal: SitePortal) =>
   `${SITE_PORTAL_NAMES[portal].name}, sekolah Islam terpadu di bawah Yayasan Insan Mulia, Bululawang, Kabupaten Malang.`;
 
@@ -30,7 +46,7 @@ function isAdmin(pathname: string): boolean {
   return pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/login';
 }
 
-export function describePage(pathname: string, reader: SiteReader, origin: string): PageMeta {
+export function describePage(pathname: string, reader: SiteReader, origin: string, ppdb?: PpdbShareReader): PageMeta {
   const absolute = (path: string) => `${origin}${path}`;
   const fallbackImage = absolute(SHARE_IMAGE);
   if (isAdmin(pathname)) {
@@ -65,6 +81,22 @@ export function describePage(pathname: string, reader: SiteReader, origin: strin
       canonical: absolute(sitePath(portal, page.path, slug)),
       image: entry.image ? absolute(entry.image.lg) : portalImage,
       type: 'article',
+      index: true,
+    };
+  }
+
+  const ppdbPage = PPDB_PAGES[page.key];
+  if (ppdbPage) {
+    const share = ppdb?.(ppdbPage.level);
+    const school = SITE_PORTAL_NAMES[ppdbPage.level].name;
+    const year = share?.academicYear ? ` ${share.academicYear}` : '';
+    return {
+      status: 200,
+      title: ppdbPage.form ? `Formulir Pendaftaran ${school}${year}` : `PPDB ${school}${year}`,
+      description: (!ppdbPage.form && share?.intro) || page.description,
+      canonical: absolute(sitePath(portal, page.path)),
+      image: absolute(`/brand/og-ppdb-${ppdbPage.level}.png`),
+      type: 'website',
       index: true,
     };
   }

@@ -56,7 +56,8 @@ const items = computed(() =>
 const isOn = (link: { name: string; detail: string }) => route.name === link.name || route.name === link.detail;
 
 const names = computed(() => SITE_PORTAL_NAMES[props.portal]);
-const ppdb = computed(() => ({ name: siteRouteName('yayasan', 'ppdb'), query: props.portal === 'yayasan' ? {} : { jenjang: props.portal } }));
+// On a school's portal, straight to that school's announcement.
+const ppdb = computed(() => ({ name: siteRouteName('yayasan', props.portal === 'yayasan' ? 'ppdb' : `ppdb-${props.portal}`) }));
 
 // One open menu at a time; any click outside, Escape, or a page change closes it.
 const openMenu = ref<string | null>(null);

@@ -136,6 +136,8 @@ export const PPDB_REFUSAL_CODES = [
   'FORM_EXPIRED',
   'ALREADY_REGISTERED',
   'APPLICATION_NOT_FOUND',
+  'DOCUMENT_NOT_FOUND',
+  'UPLOAD_FAILED',
   'STALE_REVISION',
 ] as const;
 export type PpdbRefusalCode = (typeof PPDB_REFUSAL_CODES)[number];
@@ -355,15 +357,78 @@ export type ApplicationInput = z.input<typeof applicationInputSchema>;
 export type ApplicationValues = Omit<z.output<typeof applicationInputSchema>, 'website' | 'token' | 'agreement'>;
 export type Parent = ApplicationValues['father'];
 
+// ---------------------------------------------------------------------------
+// The documents sent with a registration
+
+export const DOCUMENT_KINDS = ['kk', 'akta', 'foto', 'ijazah', 'transfer'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+export interface DocumentRequirement {
+  kind: DocumentKind;
+  label: string;
+  hint: string;
+  required: boolean;
+}
+
+/** What each school asks families to upload, in the order the form shows them. */
+export const DOCUMENTS: Record<Level, readonly DocumentRequirement[]> = {
+  paud: [
+    { kind: 'kk', label: 'Kartu Keluarga', hint: 'Foto atau scan KK yang memuat nama anak.', required: true },
+    { kind: 'akta', label: 'Akta kelahiran', hint: 'Boleh menyusul bila belum ada.', required: false },
+    { kind: 'foto', label: 'Foto anak terbaru', hint: 'Wajah anak terlihat jelas, latar polos.', required: false },
+    { kind: 'transfer', label: 'Bukti transfer biaya pendaftaran', hint: 'Foto atau screenshot bukti transfer.', required: true },
+  ],
+  sd: [
+    { kind: 'kk', label: 'Kartu Keluarga', hint: 'Foto atau scan KK yang memuat nama anak.', required: true },
+    { kind: 'akta', label: 'Akta kelahiran', hint: 'Boleh menyusul bila belum ada.', required: false },
+    {
+      kind: 'ijazah',
+      label: 'Ijazah, surat kelulusan, atau surat aktif sekolah',
+      hint: 'Dari TK/PAUD asal. Pindahan: surat pindah atau surat aktif dari sekolah asal.',
+      required: true,
+    },
+    { kind: 'transfer', label: 'Bukti transfer biaya pendaftaran', hint: 'Foto atau screenshot bukti transfer.', required: true },
+  ],
+};
+
+export const DOCUMENT_LABEL: Record<DocumentKind, string> = {
+  kk: 'Kartu Keluarga',
+  akta: 'Akta kelahiran',
+  foto: 'Foto anak',
+  ijazah: 'Ijazah / surat keterangan sekolah asal',
+  transfer: 'Bukti transfer',
+};
+
+/**
+ * The largest file accepted per document. The form shrinks phone photos to
+ * well under this before sending; the limit is for scanned PDFs.
+ */
+export const DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+/** Photos and PDFs only: what a phone camera, a gallery or a scanner gives. */
+export const DOCUMENT_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+
+/** A document kept with a registration: photos are stored as JPEG, scans as the PDF they came in. */
+export interface StoredDocument {
+  kind: DocumentKind;
+  type: 'image/jpeg' | 'application/pdf';
+  size: number;
+}
+
 /** A registration as the committee sees it. */
 export interface Application extends ApplicationValues {
   id: string;
   code: string;
   status: ApplicationStatus;
   note: string;
+  documents: StoredDocument[];
   createdAt: number;
   updatedAt: number;
   revision: number;
+}
+
+/** Where the committee opens one of a registration's documents. */
+export function documentPath(applicationId: string, kind: DocumentKind, base = '/api/ppdb'): string {
+  return `${base}/applications/${encodeURIComponent(applicationId)}/documents/${kind}`;
 }
 
 /** A row in the committee's list: enough to find and sort a registration. */
@@ -715,6 +780,7 @@ export const EXPORT_COLUMNS: readonly { header: string; value: (application: App
   { header: 'Prestasi', value: (a) => a.achievements.map(achievement).join('; ') },
   { header: 'Beasiswa', value: (a) => a.scholarships.map(scholarship).join('; ') },
   { header: 'Kartu kesejahteraan', value: (a) => (a.welfare.kind ? `${a.welfare.kind} ${a.welfare.number}${a.welfare.nameOnCard ? ` a.n. ${a.welfare.nameOnCard}` : ''}` : '') },
+  { header: 'Berkas diunggah', value: (a) => a.documents.map((item) => DOCUMENT_LABEL[item.kind]).join(', ') },
   { header: 'Catatan panitia', value: (a) => a.note },
 ];
 

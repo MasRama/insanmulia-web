@@ -243,19 +243,30 @@ describe('the public site', () => {
       settings.levels.sd.contacts = [{ name: 'Panitia SD', phone: '6281100000001' }];
     });
 
-    await visit('/ppdb?jenjang=sd');
+    // Each school's announcement has its own address; the school switch moves between them.
+    await visit('/ppdb/sd');
     expect(text()).toContain('PPDB tahun ajaran 2027/2028');
     expect(text()).toContain('Pendaftaran online belum dibuka.');
-    expect(container.querySelector('.pd-status a[href^="/daftar"]')).toBeNull();
+    expect(container.querySelector('.pd-status a[href*="/daftar"]')).toBeNull();
     expect(container.querySelector<HTMLAnchorElement>('.pd-status a[href^="https://wa.me/"]')?.href).toContain('https://wa.me/6281100000001');
 
-    const paudTab = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((tab) => tab.textContent?.includes('PAUD'));
-    paudTab?.click();
+    const paudLink = [...container.querySelectorAll<HTMLAnchorElement>('.pd-levels a')].find((link) => link.textContent?.includes('PAUD'));
+    expect(paudLink?.getAttribute('href')).toBe('/ppdb/paud');
+    paudLink?.click();
     await settle();
-    expect(router.currentRoute.value.query.jenjang).toBe('paud');
-    expect(paudTab?.getAttribute('aria-selected')).toBe('true');
+    expect(router.currentRoute.value.path).toBe('/ppdb/paud');
+    const current = container.querySelector('.pd-levels a[aria-current="page"]');
+    expect(current?.textContent).toContain('PAUD');
     expect(container.querySelector<HTMLAnchorElement>('.pd-status a[href^="https://wa.me/"]')?.href).toContain('https://wa.me/6281100000002');
-    expect(container.querySelector('.pd-status a[href^="/daftar"]')?.getAttribute('href')).toBe('/daftar?jenjang=paud');
+    // Daftar opens this school's form directly.
+    expect(container.querySelector('.pd-status a[href*="/daftar"]')?.getAttribute('href')).toBe('/ppdb/paud/daftar');
+    // Bagikan passes this school's link on; without a share sheet, through WhatsApp.
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+    [...container.querySelectorAll<HTMLButtonElement>('.pd-status button')].find((button) => button.textContent?.includes('Bagikan'))!.click();
+    await settle();
+    const shared = new URL(String(opened.mock.calls[0]![0]));
+    expect(shared.origin).toBe('https://wa.me');
+    expect(shared.searchParams.get('text')).toMatch(/^Pendaftaran PAUD Insan Mulia Bululawang tahun ajaran 2027\/2028 sudah dibuka\. .+ http:\/\/\S+\/ppdb\/paud$/);
     const wave = container.querySelector('.pd-wave');
     expect(wave?.textContent).toContain('Gelombang 1');
     expect(wave?.textContent).toContain('Gratis');

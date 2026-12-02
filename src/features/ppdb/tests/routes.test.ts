@@ -1,11 +1,28 @@
 import { Hono } from 'hono';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { beforeEach, describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { getDatabase } from '../../../shared/database';
 import type { AccessRule } from '../../../shared/security/access';
+import { createLocalAssetStorage } from '../../../shared/storage';
 import { createPpdbRoutes, ppdbAccess, type Application, type PpdbServerHost } from '..';
-import { emptyPpdbSettings, EXPORT_COLUMNS, MIN_FILL_MS, PPDB_REFUSAL_CODES, type ApplicationInput, type ApplicationPage, type PpdbForm, type PpdbSettings, type Receipt } from '../contract';
+import {
+  DOCUMENT_MAX_BYTES,
+  emptyPpdbSettings,
+  EXPORT_COLUMNS,
+  MIN_FILL_MS,
+  PPDB_REFUSAL_CODES,
+  type ApplicationInput,
+  type ApplicationPage,
+  type DocumentKind,
+  type PpdbForm,
+  type PpdbSettings,
+  type Receipt,
+} from '../contract';
 
 /**
  * PPDB's routes with a stand-in host and clock: a committee member who may
@@ -18,8 +35,12 @@ const GRANTS: Record<string, string[]> = { [READER]: ['ppdb.view'], [MANAGER]: [
 
 let clock = Date.parse('2026-11-20T03:00:00Z');
 const reports: { action: string; targetLabel?: string | null; metadata?: unknown }[] = [];
+// The families' documents, in a folder of their own for this run.
+const root = mkdtempSync(join(tmpdir(), 'insanmulia-ppdb-'));
+afterAll(() => rm(root, { recursive: true, force: true }));
 const host: PpdbServerHost = {
   sessionCookieName: 'sid',
+  storage: createLocalAssetStorage({ root }),
   resolveActor: (token) => (token && GRANTS[token] ? { id: token } : undefined),
   access: ppdbAccess('ppdb'),
   allows: (actorId, rule: AccessRule) => 'permission' in rule && GRANTS[actorId]?.includes(rule.permission) === true,
@@ -36,6 +57,29 @@ function send(actor: string | null, method: string, path: string, body?: unknown
 }
 
 const data = async <T>(response: Response): Promise<T> => ((await response.json()) as { data: T }).data;
+
+type Files = Partial<Record<DocumentKind, File>>;
+/** Posts a registration as the form does: the answers as JSON in `data`, each document under its kind. */
+async function apply(body: unknown, files: Files = {}): Promise<Response> {
+  const form = new FormData();
+  form.set('data', JSON.stringify(body));
+  for (const [kind, file] of Object.entries(files)) form.set(kind, file);
+  return app.request('/api/ppdb/applications', { method: 'POST', body: form });
+}
+
+// A phone photo (with the camera's metadata, as phones write it), a scanned PDF, and the documents each school requires.
+let photo: Buffer;
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+beforeAll(async () => {
+  photo = await sharp({ create: { width: 3000, height: 1600, channels: 3, background: '#d8c8b0' } })
+    .withExif({ IFD0: { Make: 'Contoh', Copyright: 'Keluarga Contoh' } })
+    .jpeg()
+    .toBuffer();
+});
+const jpeg = (name = 'kk.jpg') => new File([new Uint8Array(photo)], name, { type: 'image/jpeg' });
+const pdf = (name = 'ijazah.pdf') => new File([new Uint8Array(PDF)], name, { type: 'application/pdf' });
+const required = (level: 'sd' | 'paud'): Files => (level === 'sd' ? { kk: jpeg(), ijazah: pdf(), transfer: jpeg('tf.jpg') } : { kk: jpeg(), transfer: jpeg('tf.jpg') });
+const storedFolders = () => (existsSync(join(root, 'ppdb')) ? readdirSync(join(root, 'ppdb')) : []);
 
 type LevelChange = Partial<PpdbSettings['levels']['sd']>;
 async function settings(change: { academicYear?: string; sd?: LevelChange; paud?: LevelChange }): Promise<void> {
@@ -110,9 +154,10 @@ function applicant(overrides: Partial<ApplicationInput> = {}): ApplicationInput 
 const sdChild = (overrides: Partial<ApplicationInput['student']> = {}) =>
   ({ level: 'sd', group: 'Kelas 1', student: student({ birthDate: '2019-03-01', nik: '3507010101190002', ...overrides }) }) satisfies Partial<ApplicationInput>;
 
-async function register(overrides: Partial<ApplicationInput> = {}): Promise<Response> {
+async function register(overrides: Partial<ApplicationInput> = {}, files?: Files): Promise<Response> {
   const token = await openForm();
-  return send(null, 'POST', '/applications', applicant({ token, ...overrides }));
+  const body = applicant({ token, ...overrides });
+  return apply(body, files ?? required(body.level));
 }
 
 const CONTACT = { name: 'Panitia Contoh', phone: '6281200000001' };
@@ -121,6 +166,7 @@ beforeEach(async () => {
   getDatabase().prepare('DELETE FROM ppdb_applications').run();
   getDatabase().prepare('DELETE FROM ppdb_sequences').run();
   getDatabase().prepare('DELETE FROM ppdb_settings').run();
+  await rm(join(root, 'ppdb'), { recursive: true, force: true });
   reports.length = 0;
   clock = Date.parse('2026-11-20T03:00:00Z');
   await settings({
@@ -243,19 +289,20 @@ describe('the public registration form', () => {
     expect(honeypot.status).toBe(400);
     expect(await honeypot.json()).toMatchObject({ code: 'SPAM_REFUSED' });
 
-    expect((await send(null, 'POST', '/applications', applicant({ token: '' }))).status).toBe(400);
-    expect((await send(null, 'POST', '/applications', applicant({ token: `${clock.toString(36)}.forged` }))).status).toBe(400);
+    expect((await apply(applicant({ token: '' }), required('paud'))).status).toBe(400);
+    expect((await apply(applicant({ token: `${clock.toString(36)}.forged` }), required('paud'))).status).toBe(400);
 
     const form = await data<PpdbForm>(await send(null, 'GET', '/form'));
     clock += 1_000;
-    expect((await send(null, 'POST', '/applications', applicant({ token: form.token }))).status).toBe(400);
+    expect((await apply(applicant({ token: form.token }), required('paud'))).status).toBe(400);
 
     clock += 13 * 60 * 60 * 1000;
-    const stale = await send(null, 'POST', '/applications', applicant({ token: form.token }));
+    const stale = await apply(applicant({ token: form.token }), required('paud'));
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: 'FORM_EXPIRED' });
 
     expect(getDatabase().prepare('SELECT COUNT(*) AS count FROM ppdb_applications').get()).toEqual({ count: 0 });
+    expect(storedFolders()).toEqual([]);
   });
 
   it('takes no registration for a school whose form is closed, nor any while both are', async () => {
@@ -270,9 +317,84 @@ describe('the public registration form', () => {
     const form = await data<PpdbForm>(await send(null, 'GET', '/form'));
     expect(form.token).toBe('');
     expect([form.levels.sd.open, form.levels.paud.open]).toEqual([false, false]);
-    const response = await send(null, 'POST', '/applications', applicant({ token, student: student({ nik: '3507010101210003' }) }));
+    const response = await apply(applicant({ token, student: student({ nik: '3507010101210003' }) }), required('paud'));
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ code: 'PPDB_CLOSED' });
+  });
+});
+
+describe('the documents sent with a registration', () => {
+  async function applicationOf(code: string): Promise<Application> {
+    const { id } = getDatabase().prepare('SELECT id FROM ppdb_applications WHERE code = ?').get(code) as { id: string };
+    return (await data<{ application: Application }>(await send(READER, 'GET', `/applications/${id}`))).application;
+  }
+
+  it('keeps each document privately, photos upright, smaller and without the camera’s metadata', async () => {
+    const response = await register({}, { ...required('paud'), akta: pdf('akta.pdf'), foto: new File([new Uint8Array(await sharp(photo).png().toBuffer())], 'foto.png', { type: 'image/png' }) });
+    expect(response.status, await response.clone().text()).toBe(201);
+    const application = await applicationOf('PAUD-2027-0001');
+    expect(application.documents.map(({ kind, type }) => [kind, type])).toEqual([
+      ['kk', 'image/jpeg'],
+      ['akta', 'application/pdf'],
+      ['foto', 'image/jpeg'],
+      ['transfer', 'image/jpeg'],
+    ]);
+
+    const kk = await send(READER, 'GET', `/applications/${application.id}/documents/kk`);
+    expect(kk.status).toBe(200);
+    expect(Object.fromEntries(['content-type', 'cache-control', 'x-content-type-options', 'content-disposition'].map((name) => [name, kk.headers.get(name)]))).toEqual({
+      'content-type': 'image/jpeg',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+      'content-disposition': 'inline; filename="PAUD-2027-0001-kk.jpg"',
+    });
+    const kept = await sharp(Buffer.from(await kk.arrayBuffer())).metadata();
+    expect([kept.format, kept.width, kept.height, kept.exif]).toEqual(['jpeg', 2400, 1280, undefined]);
+    const akta = await send(READER, 'GET', `/applications/${application.id}/documents/akta`);
+    expect(Buffer.from(await akta.arrayBuffer()).equals(PDF)).toBe(true);
+
+    expect((await send(null, 'GET', `/applications/${application.id}/documents/kk`)).status).toBe(401);
+    const absent = await send(READER, 'GET', `/applications/${application.id}/documents/ijazah`);
+    expect(absent.status).toBe(404);
+    expect(await absent.json()).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+    // Nothing a family sent sits where the public file route serves from.
+    expect(storedFolders()).toEqual([application.id]);
+  });
+
+  it('asks each school’s required documents, alongside any answer to fix', async () => {
+    const paud = await register({ contact: { phone: '12' } }, { akta: pdf() });
+    expect(paud.status).toBe(422);
+    expect(((await paud.json()) as { errors: Record<string, string[]> }).errors).toEqual({
+      'contact.phone': [expect.any(String)],
+      'documents.kk': ['Berkas ini wajib diunggah'],
+      'documents.transfer': ['Berkas ini wajib diunggah'],
+    });
+    const sd = await register(sdChild(), { kk: jpeg(), transfer: jpeg(), foto: jpeg() });
+    expect(((await sd.json()) as { errors: Record<string, string[]> }).errors).toEqual({ 'documents.ijazah': ['Berkas ini wajib diunggah'] });
+    expect(getDatabase().prepare('SELECT COUNT(*) AS count FROM ppdb_applications').get()).toEqual({ count: 0 });
+    expect(storedFolders()).toEqual([]);
+  });
+
+  it('takes only photos and PDFs within the size limit, whatever the file claims to be', async () => {
+    const disguised = new File(['<script>alert(1)</script>'], 'kk.jpg', { type: 'image/jpeg' });
+    const tooLarge = new File([new Uint8Array(PDF), new Uint8Array(DOCUMENT_MAX_BYTES)], 'besar.pdf', { type: 'application/pdf' });
+    const response = await register({}, { kk: disguised, transfer: tooLarge });
+    expect(response.status).toBe(422);
+    expect(((await response.json()) as { errors: Record<string, string[]> }).errors).toEqual({
+      'documents.kk': ['Kirim foto (JPG atau PNG) atau file PDF'],
+      'documents.transfer': ['Ukuran file paling besar 5 MB'],
+    });
+    expect(storedFolders()).toEqual([]);
+  });
+
+  it('leaves no files behind for a refused repeat, and removes them with the registration', async () => {
+    expect((await register()).status).toBe(201);
+    expect((await register()).status).toBe(409);
+    const application = await applicationOf('PAUD-2027-0001');
+    expect(storedFolders()).toEqual([application.id]);
+
+    expect((await send(MANAGER, 'DELETE', `/applications/${application.id}`)).status).toBe(200);
+    expect(storedFolders()).toEqual([]);
   });
 });
 
@@ -373,7 +495,7 @@ describe('the contract', () => {
   it('declares every refusal code the routes send', () => {
     const source = readFileSync('src/features/ppdb/server/routes.ts', 'utf8');
     const sent = [...source.matchAll(/, '([A-Z][A-Z0-9_]+)'(?=\)|, \{)/g)].map((match) => match[1]!);
-    expect(new Set(sent)).toEqual(new Set(['APPLICATION_NOT_FOUND', 'PPDB_CLOSED', 'SPAM_REFUSED', 'FORM_EXPIRED', 'ALREADY_REGISTERED', 'STALE_REVISION']));
+    expect(new Set(sent)).toEqual(new Set(['APPLICATION_NOT_FOUND', 'DOCUMENT_NOT_FOUND', 'UPLOAD_FAILED', 'PPDB_CLOSED', 'SPAM_REFUSED', 'FORM_EXPIRED', 'ALREADY_REGISTERED', 'STALE_REVISION']));
     expect(sent.filter((code) => !(PPDB_REFUSAL_CODES as readonly string[]).includes(code))).toEqual([]);
   });
 });
