@@ -18,6 +18,7 @@ import { MediaFileField, MediaImageField } from '../../../features/media/web';
 import { ImButton, ImCard, ImDialog, ImEmpty, ImField, ImNotice, ImPage, ImSpinner, dateTimeShort, dayWib, showToast } from '../../../shared/ui';
 import { mergeStale } from '../../account';
 import { contentClient } from '../../cms';
+import { listLabel } from '../../admin-pages';
 import { portalRoute } from '../../content-admin';
 
 /**
@@ -170,7 +171,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
   <ImPage
     v-if="def"
     :title="entry ? entry.title : `Tambah ${def.singular}`"
-    :back="{ label: def.label, to: { name: routes.entries, params: { type } } }"
+    :back="{ label: listLabel(portal, kind), to: { name: routes.entries, params: { type } } }"
   >
     <template v-if="entry?.status === 'published' && !dirty" #actions>
       <ImButton variant="outline" :href="`${PORTAL_INFO[portal].path === '/' ? '' : PORTAL_INFO[portal].path}/${type}/${entry.slug}`" target="_blank">

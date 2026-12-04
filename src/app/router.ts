@@ -1,4 +1,4 @@
-import { ClipboardList, History, Images, KeyRound, LayoutDashboard, UsersRound } from '@lucide/vue';
+import { ClipboardList, History, Images, KeyRound, UsersRound } from '@lucide/vue';
 import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw, type RouterScrollBehavior } from 'vue-router';
 import { activityAccess } from '../features/activity/web';
 import { rolesAccess, useAuthSession } from '../features/auth/web';
@@ -7,14 +7,14 @@ import { mediaAccess } from '../features/media/web';
 import { ppdbAccess } from '../features/ppdb/web';
 import { contentAccess, PORTALS, type Portal } from '../features/content/web';
 import { loadAdminShell } from './admin-shell';
-import { PORTAL_ICON, PORTAL_LABEL, portalRoute } from './content-admin';
+import { portalRoute } from './content-admin';
 import { canEnter } from './navigation';
 import SiteNotFound from './pages/site/SiteNotFound.vue';
 import { siteRoutes } from './site-routes';
 
 // The admin loads on first visit, so a visitor to the public site never downloads it (nor the article editor).
 const ActivityPage = () => import('./pages/admin/ActivityPage.vue');
-const DashboardPage = () => import('./pages/admin/DashboardPage.vue');
+const AdminHomePage = () => import('./pages/admin/AdminHomePage.vue');
 const MediaPage = () => import('./pages/admin/MediaPage.vue');
 const PasswordPage = () => import('./pages/admin/PasswordPage.vue');
 const ProfilePage = () => import('./pages/admin/ProfilePage.vue');
@@ -22,8 +22,10 @@ const RolesPage = () => import('./pages/admin/RolesPage.vue');
 const SecurityPage = () => import('./pages/admin/SecurityPage.vue');
 const SignInPage = () => import('./pages/admin/SignInPage.vue');
 const UsersPage = () => import('./pages/admin/UsersPage.vue');
-const PortalPage = () => import('./pages/admin/PortalPage.vue');
-const PortalSettingsPage = () => import('./pages/admin/PortalSettingsPage.vue');
+const HomeEditorPage = () => import('./pages/admin/HomeEditorPage.vue');
+const ProfilEditorPage = () => import('./pages/admin/ProfilEditorPage.vue');
+const KontakEditorPage = () => import('./pages/admin/KontakEditorPage.vue');
+const PpdbPageEditorPage = () => import('./pages/admin/PpdbPageEditorPage.vue');
 const EntriesPage = () => import('./pages/admin/EntriesPage.vue');
 const EntryPage = () => import('./pages/admin/EntryPage.vue');
 const ApplicantsPage = () => import('./pages/admin/ApplicantsPage.vue');
@@ -32,20 +34,31 @@ const PpdbSettingsPage = () => import('./pages/admin/PpdbSettingsPage.vue');
 const ApplicantPrintPage = () => import('./pages/admin/ApplicantPrintPage.vue');
 
 /**
- * Each portal's content screens, under the permission that portal's API
- * enforces: its overview (the sidebar entry), settings, and its entries.
+ * Each portal's screens, under the permission that portal's API enforces:
+ * its list of pages, an editor for each page whose words are the portal's
+ * settings (Beranda, Profil, Kontak, a school's PPDB page), and the list and
+ * form of each content type. The old settings address opens Beranda.
  */
 function portalRoutes(portal: Portal): RouteRecordRaw[] {
   const names = portalRoute(portal);
-  const meta = (extra: { label?: string; icon?: typeof PORTAL_ICON[Portal] } = {}) => ({
+  const meta = (page?: string) => ({
     requiresAuth: true,
     requiresAccess: contentAccess('content')[portal],
-    admin: { group: 'content' as const, section: names.home, ...extra },
+    admin: { group: 'content' as const, section: names.home, portal, ...(page ? { page } : {}) },
   });
   const type = (route: RouteLocationNormalized) => String(route.params.type);
+  const editors: RouteRecordRaw[] = [
+    { path: `/admin/${portal}/beranda`, name: names.beranda, component: HomeEditorPage, props: { portal }, meta: meta('beranda') },
+    { path: `/admin/${portal}/profil`, name: names.profil, component: ProfilEditorPage, props: { portal }, meta: meta('profil') },
+    { path: `/admin/${portal}/kontak`, name: names.kontak, component: KontakEditorPage, props: { portal }, meta: meta('kontak') },
+  ];
+  if (portal !== 'yayasan') {
+    editors.push({ path: `/admin/${portal}/halaman-ppdb`, name: names['halaman-ppdb'], component: PpdbPageEditorPage, props: { portal }, meta: meta('halaman-ppdb') });
+  }
   return [
-    { path: `/admin/${portal}`, name: names.home, component: PortalPage, props: { portal }, meta: meta({ label: PORTAL_LABEL[portal], icon: PORTAL_ICON[portal] }) },
-    { path: `/admin/${portal}/pengaturan`, name: names.settings, component: PortalSettingsPage, props: { portal }, meta: meta() },
+    { path: `/admin/${portal}`, name: names.home, component: AdminHomePage, props: { portal }, meta: meta() },
+    ...editors,
+    { path: `/admin/${portal}/pengaturan`, name: names.settings, redirect: { name: names.beranda } },
     { path: `/admin/${portal}/:type`, name: names.entries, component: EntriesPage, props: (route) => ({ portal, type: type(route) }), meta: meta() },
     { path: `/admin/${portal}/:type/baru`, name: names.create, component: EntryPage, props: (route) => ({ portal, type: type(route), id: null }), meta: meta() },
     { path: `/admin/${portal}/:type/:id`, name: names.entry, component: EntryPage, props: (route) => ({ portal, type: type(route), id: String(route.params.id) }), meta: meta() },
@@ -74,14 +87,14 @@ export const appRoutes = [
   {
     path: '/admin',
     name: 'dashboard',
-    component: DashboardPage,
-    meta: { requiresAuth: true, admin: { group: 'main', label: 'Beranda', icon: LayoutDashboard } },
+    component: AdminHomePage,
+    meta: { requiresAuth: true, admin: { group: 'main' } },
   },
   {
     path: '/admin/ppdb',
     name: 'ppdb',
     component: ApplicantsPage,
-    meta: { requiresAuth: true, requiresAccess: ppdbAccess('ppdb').view, admin: { group: 'main', label: 'PPDB', icon: ClipboardList } },
+    meta: { requiresAuth: true, requiresAccess: ppdbAccess('ppdb').view, admin: { group: 'main', label: 'Pendaftar PPDB', icon: ClipboardList } },
   },
   {
     path: '/admin/ppdb/pengaturan',
@@ -109,7 +122,7 @@ export const appRoutes = [
     path: '/admin/media',
     name: 'media',
     component: MediaPage,
-    meta: { requiresAuth: true, requiresAccess: mediaAccess('media').view, admin: { group: 'content', label: 'Media', icon: Images } },
+    meta: { requiresAuth: true, requiresAccess: mediaAccess('media').view, admin: { group: 'system', label: 'Foto & berkas', icon: Images } },
   },
   {
     path: '/admin/pengguna',
