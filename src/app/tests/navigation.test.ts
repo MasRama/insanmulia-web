@@ -18,7 +18,7 @@ describe('admin navigation', () => {
   it('lists labelled admin routes under their group, in route order', () => {
     expect(adminNavigation(routes, () => true).map((group) => [group.label, group.links.map((link) => link.name)])).toEqual([
       [null, ['dashboard']],
-      ['Sistem', ['users', 'roles']],
+      ['Lainnya', ['users', 'roles']],
     ]);
   });
 

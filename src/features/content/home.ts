@@ -53,14 +53,14 @@ const HERO: Record<Portal, { title: string; intro: string }> = {
   },
 };
 
-const VIDEO_NOTE = 'Tampil setelah tautan video diisi pada kartu Video profil.';
+const VIDEO_NOTE = 'Video YouTube tepat di bawah bagian atas, diputar setelah ditekan. Tampil setelah tautannya diisi.';
 
 function yayasanSections(): HomeSectionDef[] {
   return [
     {
       key: 'hero',
       label: 'Bagian atas',
-      note: 'Tombol dan kartu moto di atas foto utama. Tahun ajaran PPDB ditambahkan sendiri di belakang tombol utama. Judul, paragraf, foto dan angka ada di kartu Beranda; isi kartu moto diambil dari Moto.',
+      note: 'Judul, paragraf, foto utama, angka, dan tombol di paling atas. Tahun ajaran PPDB ditambahkan sendiri di belakang tombol utama; isi kartu moto diambil dari Moto di halaman Profil.',
       hideable: false,
       texts: [
         line('hero.primary', 'Tombol utama', 'Daftar PPDB', 40),
@@ -82,7 +82,7 @@ function yayasanSections(): HomeSectionDef[] {
     {
       key: 'schools',
       label: 'Pilihan sekolah',
-      note: 'Dua kartu jenjang SDIT dan PAUD. Slogan tiap kartu diambil dari Slogan singkat portal sekolahnya.',
+      note: 'Dua kartu jenjang SDIT dan PAUD. Slogan tiap kartu diambil dari Slogan singkat di Beranda sekolahnya.',
       hideable: true,
       texts: [
         line('schools.kick', 'Label kecil', 'Dua jenjang, satu yayasan', 60),
@@ -93,7 +93,7 @@ function yayasanSections(): HomeSectionDef[] {
     {
       key: 'visimisi',
       label: 'Visi dan misi',
-      note: 'Visi dan misi yayasan dari kartu Visi, misi, tujuan, dan moto. Selama kosong, dipakai visi dan misi sekolah.',
+      note: 'Visi dan misi yayasan, diisi di halaman Profil. Selama kosong, dipakai visi dan misi sekolah.',
       hideable: true,
       texts: [line('visimisi.visiKick', 'Label visi', 'Visi', 40), line('visimisi.misiKick', 'Label misi', 'Misi', 40), line('visimisi.button', 'Tombol', 'Profil yayasan', 40)],
     },
@@ -153,7 +153,7 @@ function schoolSections(portal: 'sd' | 'paud'): HomeSectionDef[] {
     {
       key: 'hero',
       label: 'Bagian atas',
-      note: 'Tombol dan kartu di atas foto utama. Judul, paragraf, foto dan angka ada di kartu Beranda; isi kartu diambil dari Visi.',
+      note: 'Judul, paragraf, foto utama, angka, dan tombol di paling atas. Isi kartu di atas foto diambil dari Visi di halaman Profil.',
       hideable: false,
       texts: [
         line('hero.primary', 'Tombol utama', `Daftar ke ${short}`, 40),
@@ -181,7 +181,7 @@ function schoolSections(portal: 'sd' | 'paud'): HomeSectionDef[] {
     {
       key: 'prakata',
       label: 'Prakata dan misi',
-      note: 'Foto, sambutan kepala sekolah dan misi sekolah. Tampil bila teks prakata atau misi sudah diisi; tanpa prakata, bagian ini memuat misi saja.',
+      note: 'Foto dan sambutan kepala sekolah serta misi sekolah, diisi di halaman Profil. Tampil bila prakata atau misi sudah diisi; tanpa prakata, bagian ini memuat misi saja.',
       hideable: true,
       texts: [
         line('prakata.kick', 'Label kecil', 'Prakata kepala sekolah', 60),
@@ -194,7 +194,7 @@ function schoolSections(portal: 'sd' | 'paud'): HomeSectionDef[] {
     {
       key: 'tujuan',
       label: 'Moto dan tujuan',
-      note: 'Moto dan tujuan dari kartu Visi, misi, tujuan, dan moto. Tampil bila salah satunya sudah diisi.',
+      note: 'Moto dan tujuan, diisi di halaman Profil. Tampil bila salah satunya sudah diisi.',
       hideable: true,
       texts: [
         line('tujuan.motoKick', 'Label moto', 'Moto', 40),

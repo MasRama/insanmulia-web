@@ -35,7 +35,7 @@ function sections(portal: Portal): HomeSectionDef[] {
     {
       key: 'profil',
       label: 'Halaman Profil',
-      note: 'Isi halaman diambil dari kartu Profil, Visi, misi, tujuan, dan moto, serta Prakata. Paragraf pembuka yang dikosongkan memakai Slogan singkat.',
+      note: 'Kepala halaman Profil. Paragraf pembuka yang dikosongkan memakai Slogan singkat dari Beranda.',
       hideable: false,
       texts: [
         line('profil.kick', 'Label kecil', 'Profil', 40),
@@ -77,7 +77,7 @@ function sections(portal: Portal): HomeSectionDef[] {
     {
       key: 'kontak',
       label: 'Halaman Kontak',
-      note: 'Alamat, nomor, dan peta diambil dari kartu Kontak dan lokasi.',
+      note: 'Kepala halaman Kontak. Alamat, nomor, dan peta diisi di bagian Kontak dan lokasi.',
       hideable: false,
       texts: [
         line('kontak.kick', 'Label kecil', 'Kontak', 40),

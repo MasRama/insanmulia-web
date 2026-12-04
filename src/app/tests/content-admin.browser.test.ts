@@ -148,39 +148,85 @@ describe('portal content in the admin', () => {
     expect(site.data.items.find((item) => item.title === 'Wisuda Tahfidz Angkatan Ketiga')?.image).toBeNull();
   });
 
-  it('saves the portal settings from the Simpan button and shows them on the site', async () => {
+  it('shows the editor the pages of its site, in the order the site shows them', async () => {
     const editor = await sdEditor();
+    await openTab(editor.cookie, '/admin');
+    expect(router.currentRoute.value.name).toBe('dashboard');
+
+    const pages = [...container.querySelectorAll<HTMLElement>('.ah-page')].map((page) => page.dataset.page);
+    expect(pages).toEqual(['beranda', 'profil', 'program', 'pengembangan', 'prestasi', 'faq', 'fasilitas', 'guru', 'berita', 'agenda', 'galeri', 'dokumen', 'kontak', 'halaman-ppdb']);
+    // One site to edit: no switcher, and no PPDB card for an account that cannot see registrations.
+    expect(container.querySelector('[aria-label="Situs yang diedit"]')).toBeNull();
+    expect(container.textContent).not.toContain('pendaftar PPDB');
+    // The menu lists the same pages.
+    const menu = [...container.querySelectorAll<HTMLElement>('.admin-side [data-page]')].map((link) => link.dataset.page);
+    expect(menu).toEqual(pages);
+  });
+
+  it('saves the Beranda part by part and shows it on the site', async () => {
+    const editor = await sdEditor();
+    // The old settings address opens the Beranda.
     await openTab(editor.cookie, '/admin/sd/pengaturan');
-    expect(router.currentRoute.value.name).toBe('portal-sd-settings');
+    expect(router.currentRoute.value.name).toBe('portal-sd-beranda');
+
+    const parts = [...container.querySelectorAll<HTMLElement>('form.pe-parts [data-part]')].map((part) => part.dataset.part);
+    expect(parts[0]).toBe('hero');
+    expect(parts).toContain('news');
 
     type(field('Judul besar'), 'Wujudkan generasi bertaqwa dan berprestasi.');
-    // A bare address gets its https:// as the editor saves.
-    type(field('Instagram'), 'instagram.com/sditinsanmulia');
     // The hero shows the school's own fallback until it writes a heading.
     expect(field('Judul besar').placeholder).toBe("Belajar dengan Al-Qur'an, *tumbuh dengan akhlak.*");
-    // The home page: a profile video, a section's own heading, and a section taken off.
-    type(field('Tautan video YouTube'), 'https://youtu.be/abcdefghijk');
-    const news = [...container.querySelectorAll('.hs-item')].find((item) => item.querySelector('summary b')?.textContent === 'Berita dan agenda')!;
+    // A bare address gets its https:// as the editor saves.
+    type(field('Tautan video YouTube'), 'youtu.be/abcdefghijk');
+    const news = container.querySelector('[data-part="news"]')!;
     expect(news.querySelector<HTMLInputElement>('input')!.placeholder).toBe('Kabar SD');
     type(news.querySelectorAll<HTMLInputElement>('input')[1]!, 'Kabar dari kelas.');
+    // A part filled from a list says where that list is edited.
+    expect(news.querySelector('.ep-elsewhere')?.getAttribute('href')).toBe('/admin/sd/berita');
     container.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Tampilkan bagian Tanya jawab"]')!.click();
     await settle();
-    expect(news.querySelector('summary small')?.textContent).toBe('1 teks diubah');
-    // The other pages: the PPDB announcement's headings are the school's too, with no switch to take a page off.
-    const ppdbPage = [...container.querySelectorAll('.hs-item')].find((item) => item.querySelector('summary b')?.textContent === 'Halaman PPDB')!;
-    expect(ppdbPage.querySelector('[role="switch"]')).toBeNull();
-    type(ppdbPage.querySelector<HTMLInputElement>('input[placeholder="Biaya per gelombang."]')!, 'Biaya tahun ini.');
-    container.querySelector<HTMLButtonElement>('form.ps button[type="submit"]')!.click();
+    expect(container.querySelector('[data-part="faq"]')?.textContent).toContain('Disembunyikan dari situs.');
+    expect(container.querySelector('.pe-bar')?.textContent).toContain('Ada perubahan yang belum disimpan');
+
+    container.querySelector<HTMLFormElement>('form.pe-parts')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
 
-    expect(container.textContent).toContain('Disimpan');
-    expect(container.textContent).not.toContain('Ada perubahan yang belum disimpan');
+    expect(container.querySelector('.pe-bar')?.textContent).not.toContain('Ada perubahan yang belum disimpan');
     const site = (await (await serverApp.request('/api/site/sd')).json()) as { data: { settings: PortalSettings } };
     expect(site.data.settings.heroTitle).toBe('Wujudkan generasi bertaqwa dan berprestasi.');
-    expect(site.data.settings.contact.instagram).toBe('https://instagram.com/sditinsanmulia');
     expect(site.data.settings.video.url).toBe('https://youtu.be/abcdefghijk');
     expect(site.data.settings.home).toEqual({ hidden: ['faq'], text: { 'news.title': 'Kabar dari kelas.' } });
-    expect(site.data.settings.pages).toEqual({ text: { 'ppdb.feesTitle': 'Biaya tahun ini.' } });
+  });
+
+  it('saves the contact details, the PPDB page and a list page heading from their own pages', async () => {
+    const editor = await sdEditor();
+    await openTab(editor.cookie, '/admin/sd/kontak');
+    expect(router.currentRoute.value.name).toBe('portal-sd-kontak');
+    type(field('Instagram'), 'instagram.com/sditinsanmulia');
+    container.querySelector<HTMLFormElement>('form.pe-parts')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+
+    await router.push('/admin/sd/halaman-ppdb');
+    await settle();
+    expect(router.currentRoute.value.name).toBe('portal-sd-ppdb-page');
+    // The PPDB announcement is always on the site: no switch takes a part off.
+    expect(container.querySelector('form.pe-parts [role="switch"]')).toBeNull();
+    type(container.querySelector<HTMLInputElement>('input[placeholder="Biaya per gelombang."]')!, 'Biaya tahun ini.');
+    container.querySelector<HTMLFormElement>('form.pe-parts')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+
+    await router.push('/admin/sd/berita');
+    await settle();
+    const heading = container.querySelector<HTMLFormElement>('form.ph')!;
+    type(heading.querySelector<HTMLInputElement>('input')!, 'Kabar sekolah');
+    await settle();
+    expect(heading.textContent).toContain('Simpan judul');
+    heading.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+
+    const site = (await (await serverApp.request('/api/site/sd')).json()) as { data: { settings: PortalSettings } };
+    expect(site.data.settings.contact.instagram).toBe('https://instagram.com/sditinsanmulia');
+    expect(site.data.settings.pages).toEqual({ text: { 'ppdb.feesTitle': 'Biaya tahun ini.', 'berita.title': 'Kabar sekolah' } });
   });
 
   it('keeps an SD editor out of the PAUD portal', async () => {

@@ -293,7 +293,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload));
 
       <p class="pp-words">
         Judul dan kalimat di halaman PPDB serta formulir pendaftaran {{ LEVEL_NAME[level] }} diubah di
-        <RouterLink :to="{ name: portalRoute(level).settings }">Pengaturan portal {{ LEVEL_NAME[level] }}</RouterLink>, bagian Teks halaman lain.
+        <RouterLink :to="{ name: portalRoute(level)['halaman-ppdb'] }">halaman PPDB {{ LEVEL_NAME[level] }}</RouterLink>.
       </p>
 
       <div class="pp-bar">

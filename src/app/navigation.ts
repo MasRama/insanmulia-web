@@ -6,7 +6,7 @@ import type { AccessRule } from '../shared/security/access';
 export const ADMIN_GROUPS = [
   { key: 'main', label: null },
   { key: 'content', label: 'Konten' },
-  { key: 'system', label: 'Sistem' },
+  { key: 'system', label: 'Lainnya' },
 ] as const;
 export type AdminGroup = (typeof ADMIN_GROUPS)[number]['key'];
 
@@ -15,7 +15,16 @@ declare module 'vue-router' {
     /** The rule the session must meet, the one the page's API enforces; the router guard and navigation both read it. */
     requiresAccess?: AccessRule;
     /** An admin screen: rendered in the admin shell. With `label` it is listed in the sidebar under `group`. */
-    admin?: { group: AdminGroup; label?: string; icon?: Component; section?: string };
+    admin?: {
+      group: AdminGroup;
+      label?: string;
+      icon?: Component;
+      section?: string;
+      /** A portal's own screen: the site the switcher shows. */
+      portal?: 'yayasan' | 'sd' | 'paud';
+      /** The page of that site the screen edits, lit in the menu; a list page's comes from its `type` param. */
+      page?: string;
+    };
     /** A public page: rendered in the site's frame for this portal. */
     site?: { portal: 'yayasan' | 'sd' | 'paud' };
   }

@@ -3,13 +3,10 @@ import {
   BookOpen,
   CalendarDays,
   FileText,
-  GraduationCap,
   HelpCircle,
   Images,
-  Landmark,
   MessageSquareQuote,
   Newspaper,
-  School,
   Sparkles,
   UserRound,
   Building,
@@ -18,10 +15,8 @@ import type { Component } from 'vue';
 import { CONTENT_TYPES, PORTAL_INFO, type ContentEntry, type ContentType, type Portal } from '../features/content/web';
 import { dateShort } from '../shared/ui';
 
-/** What the admin's content screens share: icons, route names and the one-line facts under an entry. */
-export const PORTAL_ICON: Record<Portal, Component> = { yayasan: Landmark, sd: School, paud: GraduationCap };
-
-export const PORTAL_LABEL: Record<Portal, string> = { yayasan: 'Situs Yayasan', sd: 'Portal SD', paud: 'Portal PAUD' };
+/** What the admin's content screens share: the site switcher's names, icons, route names and the one-line facts under an entry. */
+export const PORTAL_SHORT: Record<Portal, string> = { yayasan: 'Yayasan', sd: 'SDIT', paud: 'PAUD' };
 
 export const TYPE_ICON: Record<ContentType, Component> = {
   berita: Newspaper,
@@ -40,7 +35,17 @@ export const TYPE_ICON: Record<ContentType, Component> = {
 /** Route names under one portal's admin. */
 export function portalRoute(portal: Portal) {
   const base = `portal-${portal}`;
-  return { home: base, settings: `${base}-settings`, entries: `${base}-entries`, create: `${base}-new`, entry: `${base}-entry` };
+  return {
+    home: base,
+    beranda: `${base}-beranda`,
+    profil: `${base}-profil`,
+    kontak: `${base}-kontak`,
+    'halaman-ppdb': `${base}-ppdb-page`,
+    settings: `${base}-settings`,
+    entries: `${base}-entries`,
+    create: `${base}-new`,
+    entry: `${base}-entry`,
+  };
 }
 
 /** The facts shown under an entry in a list: its date and the fields that identify it. */

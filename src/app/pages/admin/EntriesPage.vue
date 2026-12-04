@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, FileText, Plus } from '@lucide/vue';
+import { ArrowDown, ArrowUp, ExternalLink, FileText, Plus } from '@lucide/vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { CONTENT_TYPES, contentRefusalText, contentType, type ContentEntry, type ContentType, type EntryStatus, type Portal } from '../../../features/content/web';
 import { MediaThumb } from '../../../features/media/web';
 import { ImBadge, ImButton, ImCard, ImEmpty, ImNotice, ImPage, ImSearch, ImSpinner, showToast } from '../../../shared/ui';
 import { contentClient } from '../../cms';
-import { entryFacts, PORTAL_LABEL, portalRoute, TYPE_ICON } from '../../content-admin';
+import { adminPageOf, listLabel } from '../../admin-pages';
+import { entryFacts, PORTAL_SHORT, portalRoute, TYPE_ICON } from '../../content-admin';
+import PageHeadingCard from './PageHeadingCard.vue';
 
 /**
  * Every entry of one type in one portal: find, filter (live or draft, still
@@ -22,6 +24,8 @@ const kind = computed(() => props.type as ContentType);
 const routes = computed(() => portalRoute(props.portal));
 const takesImage = computed(() => Boolean(def.value && 'image' in def.value && def.value.image));
 const manual = computed(() => def.value?.order === 'manual');
+const sitePage = computed(() => (def.value ? adminPageOf(props.portal, props.type) : undefined));
+const back = computed(() => ({ label: `Halaman ${PORTAL_SHORT[props.portal]}`, to: { name: routes.value.home } }));
 
 const STATUS: { value: EntryStatus | ''; label: string }[] = [
   { value: '', label: 'Semua' },
@@ -109,13 +113,16 @@ const emptyText = computed(() => {
 <template>
   <ImPage
     v-if="def"
-    :title="def.label"
+    :title="listLabel(portal, kind)"
     :description="def.note"
-    :back="{ label: PORTAL_LABEL[portal], to: { name: routes.home } }"
+    :back="back"
   >
     <template #actions>
+      <ImButton v-if="sitePage" variant="outline" :href="sitePage.sitePath" target="_blank"><ExternalLink :size="17" />Lihat di situs</ImButton>
       <ImButton :to="{ name: routes.create, params: { type } }"><Plus :size="18" />Tambah {{ def.singular }}</ImButton>
     </template>
+
+    <PageHeadingCard v-if="sitePage" :key="`${portal}-${type}`" :portal="portal" :page="type" />
 
     <ImCard>
       <div class="el-tools">
@@ -169,8 +176,8 @@ const emptyText = computed(() => {
       </div>
     </ImCard>
   </ImPage>
-  <ImPage v-else title="Jenis konten tidak dikenal" :back="{ label: PORTAL_LABEL[portal], to: { name: routes.home } }">
-    <ImEmpty title="Halaman ini tidak ada" text="Kembali ke ringkasan portal lalu pilih jenis konten." />
+  <ImPage v-else title="Halaman tidak ditemukan" :back="back">
+    <ImEmpty title="Halaman ini tidak ada" text="Pilih halaman dari menu di samping." />
   </ImPage>
 </template>
 
