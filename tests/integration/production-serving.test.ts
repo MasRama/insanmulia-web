@@ -124,8 +124,8 @@ describe('production browser and static delivery', () => {
   });
 
   it('serves the SPA shell for every shipped browser route, and with a 404 for unknown browser paths', async () => {
-    const shipped = ['/', '/login', '/admin', '/admin/masuk', '/profil', '/berita', '/ppdb', '/sd', '/sd/tanya-jawab', '/paud/alumni'];
-    const unknown = ['/register', '/dashboard', '/sd/alumni', '/berita/belum-terbit', '/this-route-does-not-exist'];
+    const shipped = ['/', '/login', '/admin', '/admin/masuk', '/profil', '/berita', '/ppdb', '/sd', '/sd/tanya-jawab', '/paud/program'];
+    const unknown = ['/register', '/dashboard', '/sd/alumni', '/sd/ppdb', '/berita/belum-terbit', '/this-route-does-not-exist'];
     for (const pathname of [...shipped, ...unknown]) {
       const response = await get(pathname);
       expect(response.status, pathname).toBe(shipped.includes(pathname) ? 200 : 404);
