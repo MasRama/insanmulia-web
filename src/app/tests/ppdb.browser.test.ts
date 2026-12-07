@@ -11,6 +11,7 @@ import { emptyPpdbSettings, type PpdbSettings } from '../../features/ppdb/web';
 import { getDatabase, seed } from '../../shared/database';
 import { closeEventStreams } from '../../shared/realtime';
 import { csrfHeaders, issueCsrf, mergeResponseCookies } from '../../shared/security/tests/helpers';
+import { dismissToast, toasts } from '../../shared/ui/toast';
 import { grantRole, signUp, type Persona } from './personas';
 
 /**
@@ -230,6 +231,8 @@ afterEach(async () => {
   await settle();
   container.remove();
   for (const layer of document.querySelectorAll('.im-dialog-layer')) layer.remove();
+  // Toasts are module state; one left from the previous test would read as this page's text.
+  for (const { id } of [...toasts]) dismissToast(id);
   tabCookie = '';
   await useAuthSession().refresh();
   vi.restoreAllMocks();
