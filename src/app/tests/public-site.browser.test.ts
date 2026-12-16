@@ -51,7 +51,7 @@ function installVisitorFetch(): void {
 async function settle(): Promise<void> {
   for (let round = 0; round < 14; round += 1) {
     if (pending.size > 0) await Promise.allSettled([...pending]);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     await nextTick();
   }
 }
